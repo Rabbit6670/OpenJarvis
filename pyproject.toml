@@ -200,6 +200,8 @@ jarvis-desktop = [
     "icalendar>=6.0",
     "recurring-ical-events>=3.0",
     "comtypes>=1.4; sys_platform == 'win32'",
+    # Gemini Live realtime voice (set GEMINI_API_KEY)
+    "google-genai>=1.50",
 ]
 # NVIDIA GPU speech recognition for jarvis-desktop (set ULTRON_DESKTOP_STT_DEVICE=cuda).
 jarvis-gpu = [

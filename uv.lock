@@ -3356,6 +3356,7 @@ inference-mlx = [
 jarvis-desktop = [
     { name = "comtypes", marker = "sys_platform == 'win32'" },
     { name = "edge-tts" },
+    { name = "google-genai" },
     { name = "icalendar" },
     { name = "openwakeword" },
     { name = "pillow" },
@@ -3490,6 +3491,7 @@ requires-dist = [
     { name = "google-auth-httplib2", marker = "extra == 'channel-gmail'", specifier = ">=0.2" },
     { name = "google-auth-oauthlib", marker = "extra == 'channel-gmail'", specifier = ">=1.0" },
     { name = "google-genai", marker = "extra == 'inference-google'", specifier = ">=1.0" },
+    { name = "google-genai", marker = "extra == 'jarvis-desktop'", specifier = ">=1.50" },
     { name = "gspread", marker = "extra == 'eval-sheets'", specifier = ">=6.0" },
     { name = "httpx", specifier = ">=0.27" },
     { name = "httpx", marker = "extra == 'channel-twitter'", specifier = ">=0.27" },

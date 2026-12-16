@@ -1,0 +1,115 @@
+"""Gemini Live flow with a fake session: audio in, streamed audio out, a tool round."""
+
+import collections
+import sys
+import types as pytypes
+
+import numpy as np
+import pytest
+
+pytest.importorskip("google.genai")
+from google.genai import types  # noqa: E402
+
+from openjarvis import jarvis_live  # noqa: E402
+
+
+class FakeMouth:
+    def __init__(self):
+        self.said = collections.deque(maxlen=8)
+        self.spoken = []
+        self.last_spoke = 0.0
+        self.live = None
+
+    def say(self, text):
+        self.spoken.append(text)
+
+
+class FakePlayer:
+    def __init__(self, mouth):
+        self.chunks = []
+
+    def add(self, pcm):
+        self.chunks.append(pcm)
+
+    def flush(self):
+        self.chunks.clear()
+
+    speaking = False
+
+
+def msg(**kw):
+    base = dict(data=None, server_content=None, tool_call=None, session_resumption_update=None, go_away=None)
+    base.update(kw)
+    return pytypes.SimpleNamespace(**base)
+
+
+class FakeSession:
+    def __init__(self):
+        self.sent = []
+        self.tool_responses = []
+        self.turns = [
+            [msg(tool_call=types.LiveServerToolCall(function_calls=[types.FunctionCall(id="1", name="lock_pc", args={})]))],
+            [
+                msg(data=b"\x01\x00" * 10),
+                msg(server_content=types.LiveServerContent(output_transcription=types.Transcription(text="잠갔습니다."))),
+                msg(server_content=types.LiveServerContent(turn_complete=True)),
+            ],
+        ]
+
+    async def send_realtime_input(self, **kw):
+        self.sent.append(next(iter(kw)))
+
+    async def send_tool_response(self, function_responses):
+        self.tool_responses.extend(function_responses)
+
+    async def receive(self):
+        if not self.turns:
+            import asyncio
+
+            await asyncio.sleep(3600)
+        for m in self.turns.pop(0):
+            yield m
+
+
+class FakeConnect:
+    def __init__(self, session):
+        self.session = session
+
+    async def __aenter__(self):
+        return self.session
+
+    async def __aexit__(self, *a):
+        return None
+
+
+def test_live_round_trip(monkeypatch):
+    monkeypatch.setenv("GEMINI_API_KEY", "k")
+    monkeypatch.setattr(jarvis_live, "Player", FakePlayer)
+    session = FakeSession()
+    fake_client = pytypes.SimpleNamespace(
+        aio=pytypes.SimpleNamespace(live=pytypes.SimpleNamespace(connect=lambda model, config: FakeConnect(session)))
+    )
+    monkeypatch.setattr(sys.modules["google.genai"], "Client", lambda api_key: fake_client)
+
+    def fake_get(url, timeout):
+        return pytypes.SimpleNamespace(json=lambda: {"system": "guard", "tools": [
+            {"type": "function", "function": {"name": "lock_pc", "description": "Lock", "parameters": {"type": "object", "properties": {}}}}
+        ]})
+
+    calls = []
+
+    def fake_post(url, json, timeout):
+        calls.append(json)
+        return pytypes.SimpleNamespace(json=lambda: {"result": "locked", "say": None})
+
+    monkeypatch.setattr(jarvis_live.httpx, "get", fake_get)
+    monkeypatch.setattr(jarvis_live.httpx, "post", fake_post)
+
+    mouth = FakeMouth()
+    brain = jarvis_live.LiveBrain(mouth, lambda: "http://x", "system")
+    assert brain.ask(np.zeros(16000 * 2, np.float32), "컴퓨터 잠가 줘")
+    assert session.sent[0] == "activity_start" and session.sent[-1] == "activity_end"
+    assert session.sent.count("audio") == 2
+    assert calls == [{"name": "lock_pc", "args": {}, "said": "컴퓨터 잠가 줘"}]
+    assert session.tool_responses[0].response == {"result": "locked"}
+    assert brain.player.chunks and mouth.said[-1][1] == "잠갔습니다."

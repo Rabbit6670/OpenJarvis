@@ -315,6 +315,7 @@ class Mouth:
         self.last_spoke = 0.0
         self.said: collections.deque = collections.deque(maxlen=8)  # (time, sentence)
         self._sapi = None
+        self.live = None  # jarvis_live.Player when Gemini Live speaks
         from openjarvis import ultron_voice
 
         ultron_voice.warm()  # so the first reply isn't held up by scipy's import
@@ -329,6 +330,8 @@ class Mouth:
         import sounddevice as sd
 
         self.gen += 1
+        if self.live is not None:
+            self.live.flush()
         sd.stop()
         if self._sapi is not None:
             try:
@@ -342,7 +345,12 @@ class Mouth:
 
     @property
     def speaking(self) -> bool:
-        return self.busy or not self.q.empty() or not self.ready.empty()
+        return (
+            self.busy
+            or not self.q.empty()
+            or not self.ready.empty()
+            or (self.live is not None and self.live.speaking)
+        )
 
     def _edge(self, text: str) -> np.ndarray | None:
         from openjarvis import ultron_voice
@@ -756,7 +764,7 @@ class Ears:
             self.app.conversing = False
             return
         self.app.conversing = True
-        threading.Thread(target=self.app.brain.ask, args=(text,), daemon=True).start()
+        threading.Thread(target=self.app.respond, args=(text, audio), daemon=True).start()
 
 
 # -- HUD window + floating widget ------------------------------------------------------------------
@@ -998,6 +1006,7 @@ class UltronApp:
         self.s = load_settings()
         self.mouth = Mouth(self.s)
         self.brain = Brain(self.mouth)
+        self.live = None  # LiveBrain once Gemini Live is set up (see _boot)
         self.ears = Ears(self)
         self.hud_listening = False
         self.conversing = False
@@ -1111,9 +1120,34 @@ class UltronApp:
         logging.shutdown()
         os._exit(0)
 
+    def respond(self, text: str, audio: np.ndarray) -> None:
+        """Answer a request: Gemini Live when set up, else the step-by-step brain.
+        Confirmations ("네") and instant commands are handled locally first, either way."""
+        if self.live is None:
+            self.brain.ask(text)
+            return
+        try:
+            say = httpx.post(f"{API}/v1/ultron/live/quick", json={"text": text}, timeout=20).json()["say"]
+        except Exception:
+            log.warning("Quick command check failed", exc_info=True)
+            say = None
+        if say:
+            self.mouth.say(say)
+            self.live.note(text, say)
+        elif not self.live.ask(audio, text):
+            log.warning("Gemini Live unavailable; using the step-by-step brain")
+            self.brain.ask(text)
+
     def _boot(self) -> None:
         self.set_state("starting")
         ensure_services()
+        from openjarvis import jarvis_live
+
+        if jarvis_live.enabled():
+            try:
+                self.live = jarvis_live.LiveBrain(self.mouth, lambda: API, Brain.SYSTEM)
+            except Exception:
+                log.warning("Gemini Live setup failed; using the step-by-step brain", exc_info=True)
         # Online as soon as the brain answers; the voice models keep loading in the background.
         self.set_state("idle")
         threading.Thread(target=self._events, daemon=True, name="ultron-events").start()

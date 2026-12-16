@@ -38,3 +38,19 @@ def test_brain_self_check():
         timeout=120,
     )
     assert r.returncode == 0, r.stderr
+
+
+def test_live_endpoints(monkeypatch):
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    app = FastAPI()
+    app.include_router(b.ultron_router)
+    c = TestClient(app, base_url="http://127.0.0.1")
+    monkeypatch.setattr(b, "_tools", lambda: b.TOOLS)  # the PC-control modules are Windows-only
+    setup = c.get("/v1/ultron/live/setup").json()
+    assert setup["system"] and any(t["function"]["name"] for t in setup["tools"])
+    assert c.post("/v1/ultron/live/quick", json={"text": "지금 몇 시야"}).json()["say"].startswith("지금은")
+    assert c.post("/v1/ultron/live/quick", json={"text": "양자역학 설명해 줘"}).json()["say"] is None
+    monkeypatch.setattr(b, "_run_tool", lambda conv, name, args, said="": f"{name} ran")
+    assert c.post("/v1/ultron/live/tool", json={"name": "lock_pc"}).json() == {"result": "lock_pc ran", "say": None}
