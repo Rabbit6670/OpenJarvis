@@ -729,7 +729,7 @@ class Ears:
             if not voiced and time.time() - start > (4 if wake_word else 5):
                 self.app.set_state("idle")
                 if wake_word:
-                    self.app.mouth.say("네, 주인님?")
+                    threading.Thread(target=self.app.speak, args=("네, 주인님?",), daemon=True).start()
                     self.app.conversing = True
                 return
         audio = np.concatenate(frames).astype(np.float32) / 32768.0
@@ -748,7 +748,7 @@ class Ears:
         log.info("Heard: %s", text[:200])
         if not text or _HALLUCINATION.match(text):
             if wake_word:
-                self.app.mouth.say("네, 주인님?")
+                threading.Thread(target=self.app.speak, args=("네, 주인님?",), daemon=True).start()
                 self.app.conversing = True
             return
         if not voice_id.is_owner(audio):
@@ -1120,6 +1120,11 @@ class UltronApp:
         logging.shutdown()
         os._exit(0)
 
+    def speak(self, text: str) -> None:
+        """A short line in Jarvis's voice: the Live voice when it's on, else the local one."""
+        if self.live is None or not self.live.say(text):
+            self.mouth.say(text)
+
     def respond(self, text: str, audio: np.ndarray) -> None:
         """Answer a request: Gemini Live when set up, else the step-by-step brain.
         Confirmations ("네") and instant commands are handled locally first, either way."""
@@ -1131,9 +1136,9 @@ class UltronApp:
         except Exception:
             log.warning("Quick command check failed", exc_info=True)
             say = None
-        if say:
-            self.mouth.say(say)
-            self.live.note(text, say)
+        if say:  # done here already; Live just says it, so Jarvis keeps one voice
+            if not self.live.say(say):
+                self.mouth.say(say)
         elif not self.live.ask(audio, text):
             log.warning("Gemini Live unavailable; using the step-by-step brain")
             self.brain.ask(text)

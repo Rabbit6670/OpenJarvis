@@ -113,10 +113,14 @@ class LiveBrain:
             log.warning("Live request failed", exc_info=True)
             return False
 
-    def note(self, user: str, reply: str) -> None:
-        """Tell Live what was answered locally, so a follow-up question has the context."""
-        if self.session is not None:
-            asyncio.run_coroutine_threadsafe(self._note(user, reply), self.loop)
+    def say(self, text: str) -> bool:
+        """Speak a line in the Live voice (so Jarvis has one voice), e.g. an instant
+        command's result. False if Live failed; the caller then uses the local voice."""
+        try:
+            return asyncio.run_coroutine_threadsafe(self._say(text), self.loop).result(60)
+        except Exception:
+            log.warning("Live say failed", exc_info=True)
+            return False
 
     # -- session ------------------------------------------------------------------
 
@@ -181,19 +185,36 @@ class LiveBrain:
         from google.genai import types
 
         pcm = pcm16(audio)
+
+        async def send(s) -> None:
+            await s.send_realtime_input(activity_start=types.ActivityStart())
+            for i in range(0, len(pcm), CHUNK_BYTES):
+                await s.send_realtime_input(
+                    audio=types.Blob(data=pcm[i : i + CHUNK_BYTES], mime_type="audio/pcm;rate=16000")
+                )
+            await s.send_realtime_input(activity_end=types.ActivityEnd())
+
+        return await self._turn(send, said)
+
+    async def _say(self, text: str) -> bool:
+        async def send(s) -> None:
+            await s.send_client_content(
+                turns={
+                    "role": "user",
+                    "parts": [{"text": f"(시스템 안내, 대답하지 말고 이 내용만 주인님께 짧게 말해 줘) {text}"}],
+                },
+                turn_complete=True,
+            )
+
+        return await self._turn(send, "")
+
+    async def _turn(self, send, said: str) -> bool:
         for attempt in (1, 2):  # a stale connection gets one fresh retry
             try:
                 await self._ensure()
                 s = self.session
                 self.done, self.text, self.said = asyncio.Event(), "", said
-                await s.send_realtime_input(activity_start=types.ActivityStart())
-                for i in range(0, len(pcm), CHUNK_BYTES):
-                    await s.send_realtime_input(
-                        audio=types.Blob(
-                            data=pcm[i : i + CHUNK_BYTES], mime_type="audio/pcm;rate=16000"
-                        )
-                    )
-                await s.send_realtime_input(activity_end=types.ActivityEnd())
+                await send(s)
                 await asyncio.wait_for(self.done.wait(), 120)
                 if self.session is s:
                     return True
@@ -204,18 +225,6 @@ class LiveBrain:
                 log.warning("Live attempt %d failed: %s", attempt, exc)
                 await self._close()
         return False
-
-    async def _note(self, user: str, reply: str) -> None:
-        try:
-            await self.session.send_client_content(
-                turns=[
-                    {"role": "user", "parts": [{"text": user}]},
-                    {"role": "model", "parts": [{"text": reply}]},
-                ],
-                turn_complete=False,
-            )
-        except Exception:
-            log.info("Live note skipped", exc_info=True)
 
     async def _receive(self, session) -> None:
         try:

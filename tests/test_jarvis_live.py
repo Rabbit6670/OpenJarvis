@@ -59,14 +59,18 @@ class FakeSession:
     async def send_realtime_input(self, **kw):
         self.sent.append(next(iter(kw)))
 
+    async def send_client_content(self, turns, turn_complete):
+        self.sent.append("text")
+        self.turns.append([msg(data=b"\x02\x00"), msg(server_content=types.LiveServerContent(turn_complete=True))])
+
     async def send_tool_response(self, function_responses):
         self.tool_responses.extend(function_responses)
 
     async def receive(self):
-        if not self.turns:
-            import asyncio
+        import asyncio
 
-            await asyncio.sleep(3600)
+        while not self.turns:
+            await asyncio.sleep(0.01)
         for m in self.turns.pop(0):
             yield m
 
@@ -113,3 +117,5 @@ def test_live_round_trip(monkeypatch):
     assert calls == [{"name": "lock_pc", "args": {}, "said": "컴퓨터 잠가 줘"}]
     assert session.tool_responses[0].response == {"result": "locked"}
     assert brain.player.chunks and mouth.said[-1][1] == "잠갔습니다."
+    assert brain.say("볼륨을 30으로 맞췄어요.")
+    assert session.sent[-1] == "text"
