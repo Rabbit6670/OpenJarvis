@@ -671,17 +671,20 @@ class Ears:
     def _hear(self, stream, stt, frames, noise, wake_word: bool) -> None:
         s = self.app.s
         start = last_voice = time.time()
-        voiced = bool(frames)
+        # After the wake word alone ("자비스" ... pause ... "자기소개 해 줘"), the frames so far
+        # are just the name: wait up to 4 s for the request instead of ending on the pause.
+        voiced = bool(frames) and not wake_word
         while time.time() - start < 20:
             chunk = stream.read(CHUNK)[0][:, 0]
             frames.append(chunk)
-            if float(np.sqrt(np.mean(chunk.astype(np.float32) ** 2))) > max(
+            tail = wake_word and time.time() - start < 0.25  # end of the name itself
+            if not tail and float(np.sqrt(np.mean(chunk.astype(np.float32) ** 2))) > max(
                 noise * 2.5, 400
             ):
                 last_voice, voiced = time.time(), True
             if voiced and time.time() - last_voice > s["pause_s"]:
                 break
-            if not voiced and time.time() - start > 5:
+            if not voiced and time.time() - start > (4 if wake_word else 5):
                 self.app.set_state("idle")
                 if wake_word:
                     self.app.mouth.say("네, 주인님?")
