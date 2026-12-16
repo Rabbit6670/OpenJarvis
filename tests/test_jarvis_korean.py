@@ -1,4 +1,4 @@
-"""Korean Jarvis: instant commands, yes/no, and the brain's own self-check."""
+"""Korean Friday: instant commands, yes/no, and the brain's own self-check."""
 
 import subprocess
 import sys
@@ -7,7 +7,7 @@ from openjarvis.server import ultron_brain as b
 
 
 def test_korean_instant_time_and_date():
-    assert b._instant("t", "자비스, 지금 몇 시야?").startswith("지금은")
+    assert b._instant("t", "프라이데이, 지금 몇 시야?").startswith("지금은")
     assert b._instant("t", "오늘 며칠이야").startswith("오늘은")
 
 

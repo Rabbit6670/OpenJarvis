@@ -1,15 +1,15 @@
-"""Gemini Live brain for the Jarvis desktop app: one realtime session that hears the
+"""Gemini Live brain for the Friday desktop app: one realtime session that hears the
 request as audio and answers in its own voice, streamed as it is generated.
 
 The front stays local: wake word, voice ID, our own end-of-speech detection and a fast
 local transcript (for stop words, echo, confirmations and instant commands). Only the
 request audio goes to Gemini, sent as one turn (manual activity detection), so the
-speakers' echo can never interrupt the reply. Tools run on this PC through the Jarvis
+speakers' echo can never interrupt the reply. Tools run on this PC through the Friday
 server, the same ones the step-by-step brain uses.
 
 On by default when GEMINI_API_KEY is set; JARVIS_BRAIN=classic switches back to the
 step-by-step brain (Whisper -> OpenRouter -> Edge voice), which is also the fallback
-whenever Live fails. GEMINI_LIVE_MODEL and GEMINI_VOICE (default Charon) pick the model
+whenever Live fails. GEMINI_LIVE_MODEL and GEMINI_VOICE (default Aoede) pick the model
 and voice.
 """
 
@@ -89,7 +89,7 @@ class LiveBrain:
         self.api = api
         self.system = system
         self.model = os.environ.get("GEMINI_LIVE_MODEL", "gemini-3.8-live").strip()
-        self.voice = os.environ.get("GEMINI_VOICE", "Charon").strip()
+        self.voice = os.environ.get("GEMINI_VOICE", "Aoede").strip()
         self.client = genai.Client(api_key=os.environ["GEMINI_API_KEY"].strip())
         self.player = Player(mouth)
         mouth.live = self.player
@@ -114,7 +114,7 @@ class LiveBrain:
             return False
 
     def say(self, text: str) -> bool:
-        """Speak a line in the Live voice (so Jarvis has one voice), e.g. an instant
+        """Speak a line in the Live voice (so Friday has one voice), e.g. an instant
         command's result. False if Live failed; the caller then uses the local voice."""
         try:
             return asyncio.run_coroutine_threadsafe(self._say(text), self.loop).result(60)

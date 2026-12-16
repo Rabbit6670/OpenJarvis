@@ -57,7 +57,7 @@ _DEFAULTS = {
     "listening": True,
     "private_voice": False,
     "mic": "",
-    "voice": "",  # "" = Jarvis voice (ko-KR-InJoonNeural)
+    "voice": "",  # "" = Friday's local voice (ko-KR-SunHiNeural)
     "wake_threshold": 0.5,
     "follow_up_s": 8,
     "pause_s": 0.8,  # silence that ends a request; raise it if you get cut off mid-sentence
@@ -73,13 +73,13 @@ _STOP = re.compile(
     r"|조용히(\s*해)?|됐어(요)?|취소)\W*$",
     re.I,
 )
-# shortcut: speech-to-text spellings of "자비스"/"Jarvis"; add more here if it misses you.
-_WAKE_NAME = r"(자비스|쟈비스|짜비스|차비스|자빗스|제비스|재비스|jarvis|jarvi[sz]|jervis)"
+# shortcut: speech-to-text spellings of "프라이데이"/"Friday"; add more here if it misses you.
+_WAKE_NAME = r"(프라이데이|프라이\s?데이|플라이데이|프라이대이|브라이데이|fri\s?day)"
 _WAKE_PREFIX = re.compile(
     r"^\W*(hey|hi|ok(ay)?|헤이|야|저기)?\W*" + _WAKE_NAME + r"(야|아)?(?!\w)\W*", re.I
 )
 _WAKE_ANY = re.compile(_WAKE_NAME, re.I)  # detection: the name anywhere in the burst
-_STT_HINTS = "자비스, 텔레그램, 지메일, 캘린더, 알림, 유튜브, 크롬, 볼륨, 밝기, 화면."
+_STT_HINTS = "프라이데이, 텔레그램, 지메일, 캘린더, 알림, 유튜브, 크롬, 볼륨, 밝기, 화면."
 _VIRTUAL = re.compile(
     r"virtual|oculus|vad|stereo mix|sound mapper|hands-free|cable|voicemeeter", re.I
 )
@@ -103,7 +103,7 @@ def save_settings(s: dict) -> None:
 
 
 def load_env() -> None:
-    """Same environment as 'Start Jarvis.cmd' (keys stay in memory, never logged)."""
+    """Same environment as 'Start Friday.cmd' (keys stay in memory, never logged)."""
     for k, v in {
         "OMNIROUTE_SERVER_HOST": "127.0.0.1",
         "ULTRON_NUM_CTX": "8192",
@@ -246,11 +246,15 @@ def set_autostart(on: bool) -> None:
         if on:
             exe = ROOT / ".venv" / "Scripts" / "pythonw.exe"
             winreg.SetValueEx(
-                k, "Ultron", 0, winreg.REG_SZ, f'"{exe}" -m openjarvis.ultron_desktop'
+                k, "Friday", 0, winreg.REG_SZ, f'"{exe}" -m openjarvis.ultron_desktop'
             )
         else:
             try:
-                winreg.DeleteValue(k, "Ultron")
+                for name in ("Friday", "Ultron"):  # "Ultron": entry from before the rename
+                    try:
+                        winreg.DeleteValue(k, name)
+                    except OSError:
+                        pass
             except FileNotFoundError:
                 pass
 
@@ -260,7 +264,7 @@ def autostart_on() -> bool:
 
     try:
         with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY) as k:
-            winreg.QueryValueEx(k, "Ultron")
+            winreg.QueryValueEx(k, "Friday")
             return True
     except OSError:
         return False
@@ -428,7 +432,7 @@ def _persona(text: str) -> str:
 
 class Brain:
     SYSTEM = (
-        "You are Jarvis (자비스), the user's personal AI assistant, created by your creator. "
+        "You are Friday (프라이데이), the user's personal AI assistant, created by your creator. "
         "Always answer in natural spoken Korean, in polite 존댓말, and address the user as '주인님' now and then. "
         "Your manner is calm, warm, witty and precise, like a real butler who knows the user well. "
         "You are speaking out loud: answer in one to three short sentences, no lists or markdown."
@@ -445,7 +449,7 @@ class Brain:
             {"role": "user", "content": "너 누구야? 엔비디아가 만들었어?"},
             {
                 "role": "assistant",
-                "content": "저는 자비스입니다, 주인님. 제 창조자가 만든 인공지능이에요.",
+                "content": "저는 프라이데이입니다, 주인님. 제 창조자가 만든 인공지능이에요.",
             },
             *self.history[-12:],
         ]
@@ -551,8 +555,8 @@ class Ears:
     def _models(self):
         from faster_whisper import WhisperModel
 
-        # openWakeWord's "hey jarvis" fires in ~80 ms (see _jarvis_score). Korean "자비스" sounds
-        # different, so a tiny multilingual Whisper also checks each burst of speech (~0.3 s).
+        # A tiny multilingual Whisper checks each burst of speech for "프라이데이" (no ready-made
+        # detector exists for it; ~0.05 s on the GPU, ~0.3 s on the CPU).
         # "small" hears Korean well; set ULTRON_DESKTOP_STT=base for speed on a slow CPU.
         # ULTRON_DESKTOP_STT_DEVICE=cuda puts both models on an NVIDIA card (then a big model
         # such as large-v3-turbo is faster than "small" on the CPU). Falls back to the CPU.
@@ -579,25 +583,12 @@ class Ears:
         return wake, stt
 
     @staticmethod
-    def _jarvis_model():
-        """openWakeWord's ready-made "hey jarvis" detector, or None if it can't load."""
-        try:
-            import openwakeword
-            from openwakeword.model import Model
-
-            openwakeword.utils.download_models(["hey_jarvis_v0.1"])  # first run only
-            return Model(wakeword_models=["hey_jarvis"], inference_framework="onnx")
-        except Exception:
-            log.warning("openWakeWord 'hey jarvis' unavailable; using Whisper only", exc_info=True)
-            return None
-
-    @staticmethod
     def is_wake(wake, audio: np.ndarray) -> bool:
         segs, _ = wake.transcribe(
             audio,
             language="ko",
             beam_size=1,
-            hotwords="자비스",
+            hotwords="프라이데이",
             without_timestamps=True,
         )
         heard = " ".join(seg.text for seg in segs)
@@ -609,7 +600,6 @@ class Ears:
         import sounddevice as sd
 
         wake, stt = self._models()
-        oww = self._jarvis_model()
         log.info("Ears ready")
         voice_id.ensure_model()  # first start: fetch it now, for the voice setup
         while True:
@@ -629,7 +619,7 @@ class Ears:
                         if dev is not None
                         else "default mic",
                     )
-                    self._loop(stream, wake, stt, oww)
+                    self._loop(stream, wake, stt)
             except Exception:
                 log.warning("Microphone error; retrying in 5 s", exc_info=True)
                 self.app.set_state("error")
@@ -643,7 +633,7 @@ class Ears:
                 except Exception:
                     log.warning("Audio reset failed", exc_info=True)
 
-    def _loop(self, stream, wake, stt, oww=None) -> None:
+    def _loop(self, stream, wake, stt) -> None:
         s = self.app.s
         mouth = self.app.mouth
         noise = 300.0
@@ -654,14 +644,6 @@ class Ears:
             chunk = stream.read(CHUNK)[0][:, 0]
             if not s["listening"] or self.app.hud_listening:
                 self.app.set_state("paused")
-                continue
-            # Fast path: "hey jarvis" is spotted on every 80 ms frame, no Whisper needed.
-            if oww is not None and max(oww.predict(chunk).values()) >= s["wake_threshold"]:
-                oww.reset()
-                mouth.stop()
-                self.app.set_state("hearing")
-                self._hear(stream, stt, [*pre, chunk], noise, wake_word=True)
-                pre.clear()
                 continue
             level = float(np.sqrt(np.mean(chunk.astype(np.float32) ** 2)))
             follow = (
@@ -713,7 +695,7 @@ class Ears:
     def _hear(self, stream, stt, frames, noise, wake_word: bool) -> None:
         s = self.app.s
         start = last_voice = time.time()
-        # After the wake word alone ("자비스" ... pause ... "자기소개 해 줘"), the frames so far
+        # After the wake word alone ("프라이데이" ... pause ... "자기소개 해 줘"), the frames so far
         # are just the name: wait up to 4 s for the request instead of ending on the pause.
         voiced = bool(frames) and not wake_word
         while time.time() - start < 20:
@@ -874,14 +856,14 @@ class Widget:
         )
         self.canvas.pack()
         self.img = self.canvas.create_image(0, 0, anchor="nw")
-        # "ULTRON" under the orb — shadow first for legibility on any wallpaper.
+        # "FRIDAY" under the orb — shadow first for legibility on any wallpaper.
         font = ("Segoe UI", max(10, round(self.SIZE * 0.16)), "bold")
         ty = self.SIZE + self.LABEL_H // 2
         self.canvas.create_text(
-            self.SIZE // 2 + 1, ty + 1, text="ULTRON", fill="#1a0202", font=font
+            self.SIZE // 2 + 1, ty + 1, text="FRIDAY", fill="#1a0202", font=font
         )
         self.canvas.create_text(
-            self.SIZE // 2, ty, text="ULTRON", fill="#ff3b2e", font=font
+            self.SIZE // 2, ty, text="FRIDAY", fill="#ff3b2e", font=font
         )
         sw, sh = self.root.winfo_screenwidth(), self.root.winfo_screenheight()
         x, y = app.s.get("widget_pos") or (sw - self.SIZE - 24, sh - self.SIZE - 90)
@@ -916,7 +898,7 @@ class Widget:
 
         threading.Thread(target=render, daemon=True, name="ultron-orb").start()
         self.menu = tk.Menu(self.win, tearoff=0)
-        self.menu.add_command(label="자비스 열기", command=open_hud)
+        self.menu.add_command(label="프라이데이 열기", command=open_hud)
         self.menu.add_command(label="이 구슬 숨기기", command=app.toggle_widget)
         for ev, fn in (
             ("<ButtonPress-1>", self._down),
@@ -992,14 +974,14 @@ class UltronApp:
         "starting": (110, 110, 110),
     }
     TIPS = {
-        "idle": '자비스: "자비스"라고 불러 주세요',
-        "follow": "자비스: 이어서 말씀하세요",
-        "hearing": "자비스: 듣는 중",
-        "thinking": "자비스: 생각하는 중",
-        "speaking": "자비스: 말하는 중",
-        "paused": "자비스: 마이크 꺼짐",
-        "error": "자비스: 마이크 문제 (desktop.log 확인)",
-        "starting": "자비스: 시작하는 중",
+        "idle": '프라이데이: "프라이데이"라고 불러 주세요',
+        "follow": "프라이데이: 이어서 말씀하세요",
+        "hearing": "프라이데이: 듣는 중",
+        "thinking": "프라이데이: 생각하는 중",
+        "speaking": "프라이데이: 말하는 중",
+        "paused": "프라이데이: 마이크 꺼짐",
+        "error": "프라이데이: 마이크 문제 (desktop.log 확인)",
+        "starting": "프라이데이: 시작하는 중",
     }
 
     def __init__(self):
@@ -1045,7 +1027,7 @@ class UltronApp:
                     ):  # don't read out stale reminders
                         self.mouth.say(_persona(ev["text"]))
                         if self.icon is not None:
-                            self.icon.notify(ev["text"][:250], "자비스")
+                            self.icon.notify(ev["text"][:250], "프라이데이")
             except Exception:
                 pass
             time.sleep(4)
@@ -1081,14 +1063,14 @@ class UltronApp:
             for n in list_mics()
         ]
         return pystray.Menu(
-            Item("자비스 열기", lambda *_: open_hud(), default=True),
+            Item("프라이데이 열기", lambda *_: open_hud(), default=True),
             Item(
                 "떠 있는 구슬",
                 lambda *_: self.toggle_widget(),
                 checked=lambda _i: self.s.get("widget", True),
             ),
             Item(
-                '듣기 ("자비스")',
+                '듣기 ("프라이데이")',
                 self._toggle("listening"),
                 checked=lambda _i: self.s["listening"],
             ),
@@ -1104,7 +1086,7 @@ class UltronApp:
                 checked=lambda _i: autostart_on(),
             ),
             pystray.Menu.SEPARATOR,
-            Item("자비스 종료", self.quit),
+            Item("프라이데이 종료", self.quit),
         )
 
     def toggle_widget(self) -> None:
@@ -1121,7 +1103,7 @@ class UltronApp:
         os._exit(0)
 
     def speak(self, text: str) -> None:
-        """A short line in Jarvis's voice: the Live voice when it's on, else the local one."""
+        """A short line in Friday's voice: the Live voice when it's on, else the local one."""
         if self.live is None or not self.live.say(text):
             self.mouth.say(text)
 
@@ -1136,7 +1118,7 @@ class UltronApp:
         except Exception:
             log.warning("Quick command check failed", exc_info=True)
             say = None
-        if say:  # done here already; Live just says it, so Jarvis keeps one voice
+        if say:  # done here already; Live just says it, so Friday keeps one voice
             if not self.live.say(say):
                 self.mouth.say(say)
         elif not self.live.ask(audio, text):
@@ -1157,7 +1139,7 @@ class UltronApp:
         self.set_state("idle")
         threading.Thread(target=self._events, daemon=True, name="ultron-events").start()
         threading.Thread(target=self.ears.run, daemon=True, name="ultron-ears").start()
-        self.mouth.say("자비스, 준비됐습니다.")
+        self.mouth.say("프라이데이, 준비됐습니다.")
 
     def run(self) -> None:
         import pystray
@@ -1165,7 +1147,7 @@ class UltronApp:
         self.icon = pystray.Icon(
             "ultron",
             self._image(self.COLORS["starting"]),
-            "자비스: 시작하는 중",
+            "프라이데이: 시작하는 중",
             self.menu(),
         )
         threading.Thread(target=self._boot, daemon=True, name="ultron-boot").start()
@@ -1241,10 +1223,11 @@ def main() -> None:
 
 if __name__ == "__main__":
     if "--check" in sys.argv:  # quick self-check, no mic or tray
-        assert _WAKE_PREFIX.sub("", "Hey Jarvis, what's the time?").strip() == "what's the time?"
-        assert _WAKE_PREFIX.sub("", "자비스, 지금 몇 시야?").strip() == "지금 몇 시야?"
-        assert _WAKE_PREFIX.sub("", "자비스야 볼륨 올려").strip() == "볼륨 올려"
-        assert _WAKE_ANY.search("음 짜비스 날씨 알려줘") and not _WAKE_ANY.search("자비로운 날씨")
+        assert _WAKE_PREFIX.sub("", "Hey Friday, what's the time?").strip() == "what's the time?"
+        assert _WAKE_PREFIX.sub("", "프라이 데이 날씨 알려줘").strip() == "날씨 알려줘"
+        assert _WAKE_PREFIX.sub("", "프라이데이, 지금 몇 시야?").strip() == "지금 몇 시야?"
+        assert _WAKE_PREFIX.sub("", "프라이데이야 볼륨 올려").strip() == "볼륨 올려"
+        assert _WAKE_ANY.search("음 플라이데이 날씨 알려줘") and not _WAKE_ANY.search("프라이팬 데워 줘")
         assert _HALLUCINATION.match("Thank you.") and _HALLUCINATION.match("시청해주셔서 감사합니다.")
         assert not _HALLUCINATION.match("thank you for the help")
         assert _STOP.match("stop") and _STOP.match("그만해") and _STOP.match("잠깐만요")

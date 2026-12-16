@@ -188,13 +188,12 @@ browser = [
     # desktop app (and the browser's own prompts), not just inside web pages.
     "uiautomation>=2.0.20; sys_platform == 'win32'",
 ]
-# Jarvis desktop voice assistant (ported from Open Ultron): tray icon, floating orb,
-# offline "hey jarvis" wake word, Korean Edge voice, calendar feed, screen reading.
+# Friday desktop voice assistant (ported from Open Ultron): tray icon, floating orb,
+# "프라이데이" wake word, Gemini Live voice, calendar feed, screen reading.
 # Install with: uv sync --extra desktop --extra speech --extra browser --extra jarvis-desktop
 jarvis-desktop = [
     "pystray>=0.19",
     "pillow>=10.0",
-    "openwakeword>=0.6",
     "edge-tts>=7.0",
     "scipy>=1.11",
     "icalendar>=6.0",

@@ -1,4 +1,4 @@
-"""Jarvis's voice: the Korean Edge neural voice InJoon, clean by default (Ultron's metallic
+"""Friday's voice: the Korean Edge neural voice SunHi (the local fallback; Gemini Live speaks otherwise), clean by default (Ultron's metallic
 effect is still there: ULTRON_FX=1).
 
 Used by the desktop app, the HUD (/v1/ultron/speak) and Telegram voice notes.
@@ -16,7 +16,7 @@ import threading
 
 import numpy as np
 
-VOICE = os.environ.get("ULTRON_VOICE", "ko-KR-InJoonNeural")
+VOICE = os.environ.get("ULTRON_VOICE", "ko-KR-SunHiNeural")
 PITCH = os.environ.get("ULTRON_PITCH", "+0Hz")
 RATE = os.environ.get("ULTRON_RATE", "+8%")  # a touch quicker: answers feel snappier
 # Hindi (Devanagari) read by an English voice comes out mangled: it gets a Hindi voice.
@@ -108,7 +108,7 @@ if __name__ == "__main__":
     print("voice fx ok")
     if len(sys.argv) > 1:  # python -m openjarvis.ultron_voice out.wav "text"
         a, r = synth(
-            sys.argv[2] if len(sys.argv) > 2 else "안녕하세요 주인님, 자비스입니다. 무엇을 도와드릴까요?"
+            sys.argv[2] if len(sys.argv) > 2 else "안녕하세요 주인님, 프라이데이입니다. 무엇을 도와드릴까요?"
         )
         open(sys.argv[1], "wb").write(wav_bytes(a, r))
         print("wrote", sys.argv[1])

@@ -3,7 +3,7 @@ Copyright The OpenJarvis Authors and contributors.
 Developed at Hazy Research and the Scaling Intelligence Lab, Stanford University.
 Licensed under the Apache License, Version 2.0 (see LICENSE).
 
-This fork adds a desktop voice assistant ("Jarvis") ported from Open Ultron:
+This fork adds a desktop voice assistant ("Friday", 프라이데이) ported from Open Ultron:
 
 Open Ultron
 Copyright 2026 Nitish (https://github.com/codeWithNitish01/OpenUltron)
@@ -23,8 +23,3 @@ by the WeSpeaker authors (https://github.com/wenet-e2e/wespeaker), licensed
 under Creative Commons Attribution 4.0
 (https://creativecommons.org/licenses/by/4.0/). It is downloaded at first run
 and used unmodified.
-
-The "hey jarvis" wake word uses openWakeWord (Apache 2.0) and its pre-trained
-hey_jarvis model by David Scripka, licensed under Creative Commons
-Attribution-NonCommercial-ShareAlike 4.0 (personal, non-commercial use). It is
-downloaded at first run and used unmodified.

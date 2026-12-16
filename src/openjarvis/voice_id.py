@@ -31,9 +31,9 @@ MIN_SECONDS = 0.8  # shorter clips ("yes", "stop") can't be judged: let them thr
 SR = 16000
 # Read-aloud lines for learning a voice, like phone assistants use.
 LINES = [
-    "자비스, 오늘 날씨는 어때?",
-    "자비스, 메일 열어서 최신 메시지 읽어 줘.",
-    "자비스, 십 분 뒤에 스트레칭하라고 알려 줘.",
+    "프라이데이, 오늘 날씨는 어때?",
+    "프라이데이, 메일 열어서 최신 메시지 읽어 줘.",
+    "프라이데이, 십 분 뒤에 스트레칭하라고 알려 줘.",
 ]
 
 

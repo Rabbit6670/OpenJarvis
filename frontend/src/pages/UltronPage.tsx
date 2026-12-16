@@ -91,7 +91,7 @@ const FOLLOW_UP_MS = 30000; // wake word needed again after 30 s of quiet
 // Saying just one of these while Ultron talks stops it, with no reply.
 const LEARN_VOICE = /\b(learn|train on|record|set up|remember) my voice\b|내\s*목소리(를)?\s*(배워|학습|등록|기억)/i;
 const STOP_WORDS =
-  /^\s*(ok(ay)?\s+)?((jarvis|자비스)\s+)?((stop|wait|hold on|enough|shut up|quiet)\b|그만(해|해요)?|멈춰(요)?|잠깐(만)?(요)?|조용히(\s*해)?|됐어(요)?)[\s.!,]*(jarvis|자비스|please)?[\s.!]*$/i;
+  /^\s*(ok(ay)?\s+)?((friday|프라이데이)\s+)?((stop|wait|hold on|enough|shut up|quiet)\b|그만(해|해요)?|멈춰(요)?|잠깐(만)?(요)?|조용히(\s*해)?|됐어(요)?)[\s.!,]*(jarvis|프라이데이|please)?[\s.!]*$/i;
 const THRESHOLDS = [0.035, 0.026, 0.018, 0.012, 0.008];
 
 type Ring = { buf: Float32Array; pos: number; rate: number; stop: () => void };
@@ -125,7 +125,7 @@ function loadSettings(): Settings {
     const saved = JSON.parse(localStorage.getItem('ultron.settings') || '{}');
     // Ultron -> Ultron: move old saved settings onto Ultron's voice and colour once.
     if (saved.ultron !== 2) Object.assign(saved, { ultron: 2, engine: 'ultron', accent: 'ultron' });
-    // Jarvis: Korean by default, once (a later choice in Settings sticks).
+    // Friday: Korean by default, once (a later choice in Settings sticks).
     if (saved.jarvis !== 1) Object.assign(saved, { jarvis: 1, lang: 'ko-KR', callMe: '주인님' });
     // An older build saved the humanoid as an orb style; it is a separate look now.
     if (saved.orb !== 'neural' && saved.orb !== 'classic') delete saved.orb;
@@ -147,9 +147,9 @@ function systemPrompt(s: Settings): string {
         ? 'Reply in simple spoken Hindi written in Devanagari script (keep English tech words in Latin letters).'
         : 'Always reply in English, even if the user mixes in Hindi words.';
   return (
-    'Your name is Jarvis (자비스): a calm, warm, precise and highly capable personal AI assistant. You are speaking out loud. ' +
+    'Your name is Friday (프라이데이): a calm, warm, precise and highly capable personal AI assistant. You are speaking out loud. ' +
     'Never call yourself Nemotron, Qwen, Gemma or any model name, and never mention NVIDIA, Google or who trained you. ' +
-    'If asked who you are or who made you, say you are Jarvis, an Artificial Intelligence created by your creator. ' +
+    'If asked who you are or who made you, say you are Friday, an Artificial Intelligence created by your creator. ' +
     'Speech-to-text can mishear; if a request looks garbled, briefly ask the user to repeat it. ' +
     `${language} ${length} Never use markdown, lists, code blocks or emoji. ` +
     (s.callMe ? `Address the user as "${s.callMe}" occasionally. ` : '') +
@@ -163,8 +163,8 @@ function cleanForSpeech(text: string, creator = ''): string {
     .replace(/<think>[\s\S]*?(<\/think>|$)/g, '')
     // ponytail: Nemotron ignores persona prompts (verified against NVIDIA's API
     // directly), so rename it in the output. Swap models if this ever leaks.
-    .replace(/\b(a |an )?(large )?language model (called |named )?Nemotron\b/gi, 'Jarvis')
-    .replace(/\bNemotron\b/gi, 'Jarvis')
+    .replace(/\b(a |an )?(large )?language model (called |named )?Nemotron\b/gi, 'Friday')
+    .replace(/\bNemotron\b/gi, 'Friday')
     .replace(/\b(a |an )?(large )?language model\b/gi, 'an Artificial Intelligence')
     .replace(/\b(trained|created|made|developed|built) by (the )?(researchers |team )?(from |at )?NVIDIA( researchers| team)?/gi, by)
     // Creator name is applied here, on this PC only; the cloud model never sees it.
@@ -615,7 +615,7 @@ export function UltronPage() {
         const v = hindi
           ? voices.find((x) => x.lang === 'hi-IN')
           : korean
-            ? voices.find((x) => /ko-KR/i.test(x.lang) && /InJoon/i.test(x.name)) || voices.find((x) => /ko-KR/i.test(x.lang))
+            ? voices.find((x) => /ko-KR/i.test(x.lang) && /SunHi/i.test(x.name)) || voices.find((x) => /ko-KR/i.test(x.lang))
             : pickBrowserVoice(s.browserVoice);
         if (v) u.voice = v;
         if (hindi) u.lang = 'hi-IN';
@@ -665,8 +665,8 @@ export function UltronPage() {
           role: 'assistant',
           content:
             s.lang === 'ko-KR'
-              ? `저는 자비스입니다, ${s.callMe || '주인님'}. 제 창조자가 만든 인공지능이에요.`
-              : `I am Jarvis, ${s.callMe || 'sir'}, an Artificial Intelligence created by your creator.`,
+              ? `저는 프라이데이입니다, ${s.callMe || '주인님'}. 제 창조자가 만든 인공지능이에요.`
+              : `I am Friday, ${s.callMe || 'sir'}, an Artificial Intelligence created by your creator.`,
         },
       ];
       const messages = [{ role: 'system', content: systemPrompt(s) }, ...persona, ...historyRef.current.slice(-HISTORY_LIMIT)];
@@ -862,12 +862,12 @@ export function UltronPage() {
       // Whisper hallucinates short filler on near-silence; ignore it.
       if (said.length < 2 || /^(thank you\.?|you\.?|bye\.?|\.+|감사합니다\.?|시청해\s*주셔서 감사합니다\.?)$/i.test(said)) return ignore('잡음 같아요');
       if (settingsRef.current.wakeWord) {
-        // shortcut: fuzzy list of how speech-to-text spells "자비스"; JS \b ignores Hangul, so none here.
-        const WAKE = /(자비스|쟈비스|짜비스|차비스|자빗스|jarvis|jervis)/i;
+        // shortcut: fuzzy list of how speech-to-text spells "프라이데이"; JS \b ignores Hangul, so none here.
+        const WAKE = /(프라이데이|프라이\s?데이|플라이데이|프라이대이|friday)/i;
         // Only the first question needs the wake word; follow-ups within
         // FOLLOW_UP_MS of Ultron finishing a reply are heard directly.
         const awake = Date.now() < awakeRef.current;
-        if (!awake && !WAKE.test(said)) return ignore('호출어 “자비스”가 없어요. 설정에서 끄면 그냥 말해도 돼요');
+        if (!awake && !WAKE.test(said)) return ignore('호출어 “프라이데이”가 없어요. 설정에서 끄면 그냥 말해도 돼요');
         if (!awake) orbBeat('wakeAt');
         said = said.replace(new RegExp(`^.*?${WAKE.source}(야|아)?[,.!?]?\\s*`, 'i'), '') || '네?';
       }
@@ -1140,7 +1140,7 @@ export function UltronPage() {
     idle: '대기 중',
     listening:
       settings.wakeWord && now.getTime() >= awakeUntil
-        ? '“자비스”를 기다리는 중'
+        ? '“프라이데이”를 기다리는 중'
         : settings.wakeWord
           ? `듣는 중 · 이어 말하기 ${Math.max(0, Math.ceil((awakeUntil - now.getTime()) / 1000))}초`
           : '듣는 중',
@@ -1152,7 +1152,7 @@ export function UltronPage() {
     <div className={`jv jv-${phase} jv-look-${look}`} style={{ '--acc': accent } as React.CSSProperties}>
       {look === 'humanoid' && (
         <div className="jv-humanoid" aria-hidden>
-          <iframe ref={humanoidRef} src={`${humanoidOrigin}/sentinel/index.html`} title="자비스 휴머노이드" tabIndex={-1}
+          <iframe ref={humanoidRef} src={`${humanoidOrigin}/sentinel/index.html`} title="프라이데이 휴머노이드" tabIndex={-1}
             // its own opaque origin: code it loads from the CDN can never call Ultron's API
             sandbox="allow-scripts" />
         </div>
@@ -1162,7 +1162,7 @@ export function UltronPage() {
       {/* Credit on every launch and in every screen recording */}
       <div className="jv-splash" aria-hidden>
         <div className="jv-brand">U·L·T·R·O·N</div>
-        <div className="jv-sub">J.A.R.V.I.S · based on Open Ultron by Nitish</div>
+        <div className="jv-sub">F.R.I.D.A.Y · based on Open Ultron by Nitish</div>
         <div className="jv-sub jv-url">{REPO}</div>
       </div>
 
@@ -1179,7 +1179,7 @@ export function UltronPage() {
             <span>{now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
             <small>{now.toLocaleDateString('ko-KR', { weekday: 'short', day: 'numeric', month: 'short' })}</small>
           </div>
-          <button className="jv-icon" onClick={openActions} aria-label="활동 기록" title="자비스가 한 일">
+          <button className="jv-icon" onClick={openActions} aria-label="활동 기록" title="프라이데이가 한 일">
             <History size={18} />
           </button>
           <button className="jv-icon" onClick={() => setShowSettings(true)} aria-label="설정" title="설정">
@@ -1207,7 +1207,7 @@ export function UltronPage() {
             {!log.some((l) => l.role !== 'system') && <p className="jv-hint">스페이스바를 누르거나 가운데 구슬을 누르고 말하세요. 아래에 글로 입력해도 돼요.</p>}
             {log.map((l, i) => l.role !== 'system' && (
               <p key={i} className={`jv-line jv-${l.role}`}>
-                <b>{l.role === 'user' ? '나' : l.role === 'ultron' ? '자비스' : '시스템'}</b>
+                <b>{l.role === 'user' ? '나' : l.role === 'ultron' ? '프라이데이' : '시스템'}</b>
                 {l.text || <span className="jv-dots" aria-label="생각하는 중">···</span>}
               </p>
             ))}
@@ -1247,7 +1247,7 @@ export function UltronPage() {
             <dt>귀</dt>
             <dd>{settings.ears === 'browser' ? `브라우저 · ${settings.lang}` : 'Whisper · 내 PC'}</dd>
             <dt>목소리</dt>
-            <dd>{settings.engine === 'ultron' ? '자비스 · 인준' : settings.engine === 'browser' ? pickBrowserVoice(settings.browserVoice)?.name.replace(/^Microsoft /, '') || '브라우저' : `Kokoro · ${settings.kokoroVoice}`}</dd>
+            <dd>{settings.engine === 'ultron' ? '프라이데이 · 선히' : settings.engine === 'browser' ? pickBrowserVoice(settings.browserVoice)?.name.replace(/^Microsoft /, '') || '브라우저' : `Kokoro · ${settings.kokoroVoice}`}</dd>
           </dl>
           {bounty.active && (
             <>
@@ -1279,7 +1279,7 @@ export function UltronPage() {
         <button type="button" className={`jv-mic ${listening ? 'on' : ''}`} onClick={onCore} aria-label={listening ? '듣기 멈춤' : '듣기 시작'}>
           {phase === 'speaking' || phase === 'thinking' ? <Square size={18} /> : listening ? <Mic size={20} /> : <MicOff size={20} />}
         </button>
-        <label className="sr-only" htmlFor="jv-input">자비스에게 메시지</label>
+        <label className="sr-only" htmlFor="jv-input">프라이데이에게 메시지</label>
         <input id="jv-input" value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="명령을 입력하세요…" autoComplete="off" />
         <button type="submit" className="jv-icon" aria-label="보내기" disabled={!draft.trim()}>
           <Send size={18} />
@@ -1295,7 +1295,7 @@ export function UltronPage() {
                 <X size={18} />
               </button>
             </div>
-            <p className="jv-hint">자비스가 쓴 모든 도구, 최신순. 비밀번호와 코드는 가려져요.</p>
+            <p className="jv-hint">프라이데이가 쓴 모든 도구, 최신순. 비밀번호와 코드는 가려져요.</p>
             {actions.length === 0 && <p className="jv-hint">아직 없어요.</p>}
             <ol>
               {actions.map((a, i) => (
@@ -1318,7 +1318,7 @@ export function UltronPage() {
       {tour !== null && <UltronTour key={tour} start={tour} onClose={closeTour} />}
       {showSettings && (
         <div className="jv-scrim" onClick={() => setShowSettings(false)}>
-          <aside className="jv-drawer" role="dialog" aria-label="자비스 설정" onClick={(e) => e.stopPropagation()}>
+          <aside className="jv-drawer" role="dialog" aria-label="프라이데이 설정" onClick={(e) => e.stopPropagation()}>
             <div className="jv-drawer-head">
               <h2>설정</h2>
               <button className="jv-icon" onClick={() => setShowSettings(false)} aria-label="설정 닫기">
@@ -1377,7 +1377,7 @@ export function UltronPage() {
             <label>
               말하는 언어
               <select value={settings.lang} onChange={(e) => update({ lang: e.target.value as Settings['lang'] })}>
-                <option value="ko-KR">한국어 (자비스가 한국어로 답해요)</option>
+                <option value="ko-KR">한국어 (프라이데이가 한국어로 답해요)</option>
                 <option value="en-IN">영어 (인도)</option>
                 <option value="en-GB">영어 (영국)</option>
                 <option value="en-US">영어 (미국)</option>
@@ -1388,7 +1388,7 @@ export function UltronPage() {
             <label>
               목소리 엔진
               <select value={settings.engine} onChange={(e) => update({ engine: e.target.value as Settings['engine'] })}>
-                <option value="ultron">자비스 (Edge 인준 목소리)</option>
+                <option value="ultron">프라이데이 (Edge 선히 목소리)</option>
                 <option value="browser">즉시 (브라우저 목소리)</option>
                 <option value="kokoro">Kokoro (내 PC, 문장당 약 3초)</option>
               </select>
@@ -1435,7 +1435,7 @@ export function UltronPage() {
             </label>
 
             <label>
-              자비스가 부르는 호칭
+              프라이데이가 부르는 호칭
               <input value={settings.callMe} onChange={(e) => update({ callMe: e.target.value })} placeholder="주인님" />
             </label>
 
@@ -1445,13 +1445,13 @@ export function UltronPage() {
             </label>
 
             <label>
-              자비스가 답하기 전 기다림 <output>{(settings.pauseMs / 1000).toFixed(1)}초</output>
+              프라이데이가 답하기 전 기다림 <output>{(settings.pauseMs / 1000).toFixed(1)}초</output>
               <input type="range" min="800" max="3000" step="100" value={settings.pauseMs} onChange={(e) => update({ pauseMs: Number(e.target.value) })} />
             </label>
 
             <label className="jv-check">
               <input type="checkbox" checked={settings.bargeIn} onChange={(e) => update({ bargeIn: e.target.checked })} />
-              말을 걸면 자비스가 말을 멈춤 (헤드셋 권장)
+              말을 걸면 프라이데이가 말을 멈춤 (헤드셋 권장)
             </label>
 
             <label>
@@ -1461,7 +1461,7 @@ export function UltronPage() {
 
             <label className="jv-check">
               <input type="checkbox" checked={settings.wakeWord} onChange={(e) => update({ wakeWord: e.target.checked })} />
-              “자비스”라고 불러야 시작 (30초 안 이어 말하기는 필요 없음)
+              “프라이데이”라고 불러야 시작 (30초 안 이어 말하기는 필요 없음)
             </label>
 
             <fieldset>
