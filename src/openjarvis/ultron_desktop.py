@@ -1191,6 +1191,10 @@ def main() -> None:
     except Exception:
         log.exception("Ultron desktop crashed")
         raise
+    # Quit from the tray: leave now. A normal interpreter exit tears down CUDA/audio
+    # threads, can crash with a nonzero code, and the watchdog then restarts the app.
+    logging.shutdown()
+    os._exit(0)
 
 
 if __name__ == "__main__":
