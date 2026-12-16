@@ -1103,10 +1103,13 @@ class UltronApp:
         save_settings(self.s)
 
     def quit(self, icon, _item) -> None:
-        self.mouth.stop()
+        # Leave at once, without stopping audio first: sd.stop() also killed the mic stream,
+        # reopening it crashed (0xc0000374) and the watchdog took that for a crash and restarted.
         stop_services()
-        self.done = True
-        icon.stop()
+        log.info("Quit from the tray")
+        icon.visible = False
+        logging.shutdown()
+        os._exit(0)
 
     def _boot(self) -> None:
         self.set_state("starting")
