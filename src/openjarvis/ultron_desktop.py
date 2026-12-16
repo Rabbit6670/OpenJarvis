@@ -1119,6 +1119,12 @@ def watchdog() -> None:
 
 
 def main() -> None:
+    # pythonw has no console: sys.stderr is None and progress bars (openWakeWord's
+    # first-run model download) crash on .write(). Give them somewhere harmless.
+    if sys.stderr is None:
+        sys.stderr = open(os.devnull, "w")  # noqa: SIM115 -- lives as long as the app
+    if sys.stdout is None:
+        sys.stdout = open(os.devnull, "w")  # noqa: SIM115
     HOME_DIR.mkdir(exist_ok=True)
     logging.basicConfig(
         filename=HOME_DIR / "desktop.log",
