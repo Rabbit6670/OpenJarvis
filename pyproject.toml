@@ -203,7 +203,8 @@ jarvis-desktop = [
 ]
 # NVIDIA GPU speech recognition for jarvis-desktop (set ULTRON_DESKTOP_STT_DEVICE=cuda).
 jarvis-gpu = [
-    "nvidia-cublas-cu12; sys_platform == 'win32' or sys_platform == 'linux'",
+    # 12.9.3.13 ships no Windows wheel; 12.9.2.10 does.
+    "nvidia-cublas-cu12==12.9.2.10; sys_platform == 'win32' or sys_platform == 'linux'",
     "nvidia-cudnn-cu12>=9,<10; sys_platform == 'win32' or sys_platform == 'linux'",
 ]
 media = ["openai>=1.30"]
