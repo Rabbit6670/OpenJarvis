@@ -482,6 +482,14 @@ def create_app(
     app.include_router(upload_router)
     app.include_router(research_router)
     app.include_router(analytics_router)
+    from openjarvis import ultron_voice
+    from openjarvis.server import app_tracker, assistant_tools
+    from openjarvis.server.ultron_brain import ultron_router
+
+    app.include_router(ultron_router)
+    ultron_voice.warm()  # first spoken reply otherwise waits on scipy's import
+    app_tracker.start()  # Windows app-usage sampler (app names only, local DB)
+    assistant_tools.start()  # reminders + daily morning brief
     include_all_routes(app)
 
     # Restore SendBlue channel bindings from database on startup

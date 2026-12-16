@@ -52,6 +52,10 @@ class TelegramChannel(BaseChannel):
         self._parse_mode = parse_mode
         self._bus = bus
         self._handlers: List[ChannelHandler] = []
+        # Chats whose last message was a voice note: their next reply is spoken.
+        self._voice_reply_chats: set[str] = set()
+        self._stt: Any = None
+        self._tts: Any = None
         self._status = ChannelStatus.DISCONNECTED
         self._listener_thread: Optional[threading.Thread] = None
         self._stop_event = threading.Event()
@@ -88,6 +92,9 @@ class TelegramChannel(BaseChannel):
 
             self._stop_event.clear()
             self._status = ChannelStatus.CONNECTING
+            # First voice note would otherwise wait ~40s for Whisper + Kokoro
+            # to load from disk; load them in the background now instead.
+            threading.Thread(target=self._warm_voice, daemon=True).start()
 
             try:
                 from telegram.ext import ApplicationBuilder  # noqa: F401
@@ -176,6 +183,23 @@ class TelegramChannel(BaseChannel):
             # chat id via ``conversation_id``.
             chat_id = channel or conversation_id
             reply_to = conversation_id if (channel and conversation_id) else ""
+            # Last hop: put the creator's name in. Done here (not in the model
+            # path) so the name never enters history sent to cloud models.
+            creator = os.environ.get("ULTRON_CREATOR", "").strip()
+            if creator:
+                import re
+
+                content = re.sub(
+                    r"\bcreated by (my|your) creator\b",
+                    f"created by {creator}",
+                    content,
+                    flags=re.I,
+                )
+            if str(chat_id) in self._voice_reply_chats:
+                self._voice_reply_chats.discard(str(chat_id))
+                if self._send_voice(str(chat_id), content):
+                    return True
+                # TTS failed: fall through and reply as text.
             chunks = textwrap.wrap(
                 content,
                 width=_TELEGRAM_MAX_LEN,
@@ -226,6 +250,93 @@ class TelegramChannel(BaseChannel):
             return True
         except Exception:
             logger.debug("Telegram send failed", exc_info=True)
+            return False
+
+    # -- voice notes ---------------------------------------------------------
+
+    def _warm_voice(self) -> None:
+        try:
+            from openjarvis.core.config import load_config
+            from openjarvis.speech._discovery import get_speech_backend
+            from openjarvis.speech._tts_discovery import get_tts_backend
+
+            config = load_config()
+            self._stt = self._stt or get_speech_backend(config)
+            if self._stt is not None and hasattr(self._stt, "_ensure_model"):
+                self._stt._ensure_model()
+            self._tts = self._tts or get_tts_backend(config.speech.tts_backend)
+            tts = self._tts
+            if tts is not None:
+                tts.synthesize("Ready.", voice_id=config.speech.voice_id)
+        except Exception:
+            logger.debug("Voice warm-up failed", exc_info=True)
+
+    def _transcribe(self, audio: bytes) -> str:
+        """Transcribe a Telegram voice note (OGG/Opus) with the local STT backend."""
+        from openjarvis.core.config import load_config
+        from openjarvis.speech._discovery import get_speech_backend
+
+        config = load_config()
+        if self._stt is None:
+            self._stt = get_speech_backend(config)
+        if self._stt is None:
+            logger.warning("No speech-to-text backend available for voice notes")
+            return ""
+        result = self._stt.transcribe(
+            audio, format="ogg", language=config.speech.language or None
+        )
+        return (result.text or "").strip()
+
+    def _send_voice(self, chat_id: str, content: str) -> bool:
+        """Speak *content* with the configured TTS and send it as a voice note.
+
+        The text rides along as the caption (Telegram caps captions at 1024
+        chars; longer replies get the full text as a follow-up message).
+        """
+        try:
+            import io
+            import re
+
+            import httpx
+            import soundfile as sf
+
+            from openjarvis import ultron_voice
+            from openjarvis.core.config import load_config
+            from openjarvis.speech._tts_discovery import get_tts_backend
+
+            spoken = re.sub(r"[*_#`>~]|\[(.*?)\]\(.*?\)", r"\1", content).strip()
+            try:  # Ultron's voice (online Edge voice + metallic effect)
+                samples, rate = ultron_voice.synth(spoken)
+            except Exception:  # offline: local Kokoro with the same effect
+                speech = load_config().speech
+                self._tts = self._tts or get_tts_backend(speech.tts_backend)
+                if self._tts is None:
+                    return False
+                wav = self._tts.synthesize(
+                    spoken, voice_id=speech.voice_id, speed=speech.voice_speed
+                )
+                samples, rate = sf.read(io.BytesIO(wav.audio), dtype="float32")
+                samples = ultron_voice.fx(samples, rate)
+            # Telegram voice notes must be OGG/Opus.
+            ogg = io.BytesIO()
+            sf.write(ogg, samples, rate, format="OGG", subtype="OPUS")
+            caption = content if len(content) <= 1024 else ""
+            resp = httpx.post(
+                f"https://api.telegram.org/bot{self._token}/sendVoice",
+                data={"chat_id": chat_id, **({"caption": caption} if caption else {})},
+                files={"voice": ("ultron.ogg", ogg.getvalue(), "audio/ogg")},
+                timeout=60.0,
+            )
+            if resp.status_code != 200:
+                logger.warning("Telegram sendVoice failed: %s", resp.text[:200])
+                return False
+            if not caption:
+                self._voice_reply_chats.discard(chat_id)
+                self.send(chat_id, content)
+            self._publish_sent("telegram", content, chat_id)
+            return True
+        except Exception:
+            logger.exception("Telegram voice reply failed")
             return False
 
     def status(self) -> ChannelStatus:
@@ -387,26 +498,43 @@ class TelegramChannel(BaseChannel):
                 msg = update.message
                 if msg is None:
                     return
-                cm = ChannelMessage(
-                    channel="telegram",
-                    sender=str(msg.from_user.id) if msg.from_user else "",
-                    content=msg.text or "",
-                    message_id=str(msg.message_id),
-                    conversation_id=str(msg.chat.id),
-                )
-                # Enforce allow-list when configured
+                chat_id = str(msg.chat.id)
+                # Enforce allow-list before doing any work (e.g. downloading
+                # a stranger's voice note).
                 if self._allowed_chat_ids:
                     _allowed = {
                         cid.strip()
                         for cid in self._allowed_chat_ids.split(",")
                         if cid.strip()
                     }
-                    if cm.conversation_id not in _allowed:
-                        logger.debug(
-                            "Ignoring message from unlisted chat %s",
-                            cm.conversation_id,
+                    if chat_id not in _allowed:
+                        logger.debug("Ignoring message from unlisted chat %s", chat_id)
+                        return
+                text = msg.text or ""
+                voice = getattr(msg, "voice", None) or getattr(msg, "audio", None)
+                if voice is not None:
+                    # Voice note in -> transcribe locally; the reply goes back
+                    # as a voice note too (see send()).
+                    try:
+                        tg_file = await voice.get_file()
+                        audio = bytes(await tg_file.download_as_bytearray())
+                        text = await asyncio.to_thread(self._transcribe, audio)
+                    except Exception:
+                        logger.exception("Telegram voice note transcription failed")
+                        text = ""
+                    if not text:
+                        await msg.reply_text(
+                            "Sorry, I couldn't make that out. Could you say it again?"
                         )
                         return
+                    self._voice_reply_chats.add(chat_id)
+                cm = ChannelMessage(
+                    channel="telegram",
+                    sender=str(msg.from_user.id) if msg.from_user else "",
+                    content=text,
+                    message_id=str(msg.message_id),
+                    conversation_id=chat_id,
+                )
                 for handler in self._handlers:
                     try:
                         handler(cm)
@@ -423,7 +551,12 @@ class TelegramChannel(BaseChannel):
                         },
                     )
 
-            app.add_handler(MessageHandler(filters.TEXT, _handle_msg))
+            msg_filter = filters.TEXT
+            for _name in ("VOICE", "AUDIO"):  # voice notes, when the library has them
+                _extra = getattr(filters, _name, None)
+                if _extra is not None:
+                    msg_filter = msg_filter | _extra
+            app.add_handler(MessageHandler(msg_filter, _handle_msg))
             loop.run_until_complete(self._run_polling_lifecycle(app, async_stop_event))
         except Exception:
             logger.debug("Telegram poll loop error", exc_info=True)

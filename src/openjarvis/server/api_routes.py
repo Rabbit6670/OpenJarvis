@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import io
 import inspect
 import json
 import logging
@@ -1012,6 +1013,15 @@ async def transcribe_speech(request: Request):
 
     audio_bytes = await audio_file.read()
     language = form.get("language")
+    from openjarvis import voice_id
+
+    if voice_id.active():  # learned the owner's voice: ignore anyone else
+        from faster_whisper.audio import decode_audio
+
+        clip = await asyncio.to_thread(decode_audio, io.BytesIO(audio_bytes))
+        if not await asyncio.to_thread(voice_id.is_owner, clip):
+            return {"text": "", "ignored": "not the owner's voice"}
+
     raw_hotwords = form.get("hotwords")
     if raw_hotwords is not None and not isinstance(raw_hotwords, str):
         raise HTTPException(status_code=400, detail="'hotwords' must be text")
