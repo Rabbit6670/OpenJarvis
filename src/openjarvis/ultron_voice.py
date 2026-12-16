@@ -1,4 +1,5 @@
-"""Ultron's voice: a deep Edge neural voice plus a metallic, layered effect.
+"""Jarvis's voice: the Korean Edge neural voice InJoon, clean by default (Ultron's metallic
+effect is still there: ULTRON_FX=1).
 
 Used by the desktop app, the HUD (/v1/ultron/speak) and Telegram voice notes.
 ponytail: plain numpy/scipy filters (comb + doubling + ring mod), no DSP library.
@@ -15,9 +16,9 @@ import threading
 
 import numpy as np
 
-VOICE = os.environ.get("ULTRON_VOICE", "en-US-ChristopherNeural")
-PITCH = os.environ.get("ULTRON_PITCH", "-12Hz")
-RATE = os.environ.get("ULTRON_RATE", "-6%")
+VOICE = os.environ.get("ULTRON_VOICE", "ko-KR-InJoonNeural")
+PITCH = os.environ.get("ULTRON_PITCH", "+0Hz")
+RATE = os.environ.get("ULTRON_RATE", "+8%")  # a touch quicker: answers feel snappier
 # Hindi (Devanagari) read by an English voice comes out mangled: it gets a Hindi voice.
 HINDI_VOICE = os.environ.get("ULTRON_HINDI_VOICE", "hi-IN-MadhurNeural")
 
@@ -26,7 +27,7 @@ def fx(audio: np.ndarray, sr: int, amount: float | None = None) -> np.ndarray:
     """Metallic resonance + a second, slightly late voice + a faint digital buzz."""
     from scipy.signal import butter, lfilter
 
-    k = float(os.environ.get("ULTRON_FX", "1")) if amount is None else amount
+    k = float(os.environ.get("ULTRON_FX", "0")) if amount is None else amount
     x = audio.mean(axis=1) if audio.ndim > 1 else audio
     x = x.astype(np.float32)
     if k <= 0:
@@ -63,7 +64,7 @@ def warm() -> None:
 
 
 def synth(text: str, voice: str | None = None) -> tuple[np.ndarray, int]:
-    """Text -> (mono float32 audio with the Ultron effect, sample rate). Needs internet (Edge TTS)."""
+    """Text -> (mono float32 audio, sample rate; effect per ULTRON_FX). Needs internet (Edge TTS)."""
     import edge_tts
     import soundfile as sf
 
@@ -98,15 +99,16 @@ if __name__ == "__main__":
 
     sr = 24000
     tone = np.sin(2 * np.pi * 220 * np.arange(sr) / sr).astype(np.float32) * 0.5
-    y = fx(tone, sr)
+    y = fx(tone, sr, 1)
     assert (
         y.shape == tone.shape and np.max(np.abs(y)) <= 0.91 and not np.allclose(y, tone)
     )
     assert np.allclose(fx(tone, sr, 0), tone)
-    print("ultron fx ok")
-    if len(sys.argv) > 1:  # python -m ultron.ultron_voice out.wav "text"
+    assert np.allclose(fx(tone, sr), tone) or os.environ.get("ULTRON_FX")
+    print("voice fx ok")
+    if len(sys.argv) > 1:  # python -m openjarvis.ultron_voice out.wav "text"
         a, r = synth(
-            sys.argv[2] if len(sys.argv) > 2 else "I am Ultron. How can I help, sir?"
+            sys.argv[2] if len(sys.argv) > 2 else "안녕하세요 주인님, 자비스입니다. 무엇을 도와드릴까요?"
         )
         open(sys.argv[1], "wb").write(wav_bytes(a, r))
         print("wrote", sys.argv[1])

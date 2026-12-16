@@ -57,24 +57,29 @@ _DEFAULTS = {
     "listening": True,
     "private_voice": False,
     "mic": "",
-    "voice": "",  # "" = Ultron voice
+    "voice": "",  # "" = Jarvis voice (ko-KR-InJoonNeural)
     "wake_threshold": 0.5,
     "follow_up_s": 8,
     "pause_s": 1.1,
 }
+# Whisper's usual inventions on near-silence (Korean ones come from YouTube subtitles).
 _HALLUCINATION = re.compile(
-    r"^\W*(thank you|thanks for watching|you|bye|\.+|okay)\W*$", re.I
+    r"^\W*(thank you|thanks for watching|you|bye|\.+|okay|감사합니다|시청해\s*주셔서\s*감사합니다"
+    r"|구독과\s*좋아요.*|MBC\s*뉴스.*|자막.*)\W*$",
+    re.I,
 )
 _STOP = re.compile(
-    r"^\W*(stop|wait|enough|quiet|shut up|cancel|ruko|bas|chup)\b\W*$", re.I
+    r"^\W*(stop|wait|enough|quiet|shut up|cancel|그만(해|해요|하세요)?|멈춰(요)?|잠깐(만)?(요)?"
+    r"|조용히(\s*해)?|됐어(요)?|취소)\W*$",
+    re.I,
 )
-# ponytail: speech-to-text spellings of "Ultron"; add more here if it misses you.
-_ULTRON = r"(ultron|ultrons|iron ?tron|iron throne|ultran|ultrin|altron|alltron|all tron|ul tron|ultra on|ultraon|old ron|ultrón)"
-_WAKE_PREFIX = re.compile(r"^\W*(hey|hi|he|okay|ok)?\W*" + _ULTRON + r"\b\W*", re.I)
-_WAKE_ANY = re.compile(
-    r"\b" + _ULTRON + r"\b", re.I
-)  # detection: "Ultron" anywhere in the burst
-_STT_HINTS = "Ultron, bug bounty, recon, scope, findings, Telegram, Gmail, calendar, reminder, YouTube, Chrome."
+# shortcut: speech-to-text spellings of "자비스"/"Jarvis"; add more here if it misses you.
+_WAKE_NAME = r"(자비스|쟈비스|짜비스|차비스|자빗스|제비스|재비스|jarvis|jarvi[sz]|jervis)"
+_WAKE_PREFIX = re.compile(
+    r"^\W*(hey|hi|ok(ay)?|헤이|야|저기)?\W*" + _WAKE_NAME + r"(야|아)?(?!\w)\W*", re.I
+)
+_WAKE_ANY = re.compile(_WAKE_NAME, re.I)  # detection: the name anywhere in the burst
+_STT_HINTS = "자비스, 텔레그램, 지메일, 캘린더, 알림, 유튜브, 크롬, 볼륨, 밝기, 화면."
 _VIRTUAL = re.compile(
     r"virtual|oculus|vad|stereo mix|sound mapper|hands-free|cable|voicemeeter", re.I
 )
@@ -98,7 +103,7 @@ def save_settings(s: dict) -> None:
 
 
 def load_env() -> None:
-    """Same environment as 'Start Ultron.cmd' (keys stay in memory, never logged)."""
+    """Same environment as 'Start Jarvis.cmd' (keys stay in memory, never logged)."""
     for k, v in {
         "OMNIROUTE_SERVER_HOST": "127.0.0.1",
         "ULTRON_NUM_CTX": "8192",
@@ -145,7 +150,7 @@ def _is_ultron(port: int) -> bool:
 def _is_hud(port: int) -> bool:
     try:
         return (
-            "<title>Ultron</title>"
+            "<title>OpenJarvis</title>"
             in httpx.get(f"http://localhost:{port}/", timeout=2).text
         )
     except httpx.HTTPError:
@@ -170,8 +175,10 @@ def ensure_services() -> None:
     """Start OmniRoute and the Ultron server (hidden) unless already running."""
     global API, HUD, HUD_PORT
     out = open(HOME_DIR / "desktop-services.log", "ab")  # noqa: SIM115 -- lives as long as the children
-    if not _port_open(20128):
-        omni = Path(os.environ.get("APPDATA", "")) / "npm" / "omniroute.cmd"
+    omni = Path(os.environ.get("APPDATA", "")) / "npm" / "omniroute.cmd"
+    # With an OpenRouter key the brain goes straight there; OmniRoute is optional.
+    use_omni = not os.environ.get("OPENROUTER_API_KEY", "").strip() and omni.is_file()
+    if use_omni and not _port_open(20128):
         log.info("Starting OmniRoute")
         _CHILDREN.append(
             subprocess.Popen(
@@ -214,7 +221,7 @@ def ensure_services() -> None:
             )
         )
     for _ in range(180):
-        if _port_open(20128) and _port_open(port):
+        if (not use_omni or _port_open(20128)) and _port_open(port):
             return
         time.sleep(1)
     log.warning("Services did not come up in time")
@@ -281,7 +288,12 @@ AUDIO_LOCK = threading.Lock()
 
 
 def _words(text: str) -> list[str]:
-    return [w for w in re.findall(r"[a-z0-9']+", text.lower()) if len(w) > 2]
+    # Korean words are short, so two syllables already count.
+    return [
+        w
+        for w in re.findall(r"[\w']+", text.lower())
+        if len(w) > (1 if re.search(r"[가-힣]", w) else 2)
+    ]
 
 
 def is_echo(heard: str, said: list[str]) -> bool:
@@ -310,7 +322,7 @@ class Mouth:
         threading.Thread(target=self._loop, daemon=True, name="ultron-mouth").start()
 
     def say(self, text: str) -> None:
-        if re.search(r"[a-z0-9]", text, re.I):
+        if re.search(r"\w", text):  # any letter, Korean included
             self.q.put((self.gen, text))
 
     def stop(self) -> None:
@@ -408,8 +420,9 @@ def _persona(text: str) -> str:
 
 class Brain:
     SYSTEM = (
-        "You are Ultron, the user's personal AI assistant, created by your creator. Address the user as 'sir'. "
-        "Your manner is calm, confident, precise and a little dramatic, but always loyal and helpful to the user. "
+        "You are Jarvis (자비스), the user's personal AI assistant, created by your creator. "
+        "Always answer in natural spoken Korean, in polite 존댓말, and address the user as '주인님' now and then. "
+        "Your manner is calm, warm, witty and precise, like a real butler who knows the user well. "
         "You are speaking out loud: answer in one to three short sentences, no lists or markdown."
     )
 
@@ -421,10 +434,10 @@ class Brain:
         self.history.append({"role": "user", "content": text})
         messages = [
             {"role": "system", "content": self.SYSTEM},
-            {"role": "user", "content": "Who are you, and are you made by NVIDIA?"},
+            {"role": "user", "content": "너 누구야? 엔비디아가 만들었어?"},
             {
                 "role": "assistant",
-                "content": "I am Ultron, sir, an Artificial Intelligence created by your creator.",
+                "content": "저는 자비스입니다, 주인님. 제 창조자가 만든 인공지능이에요.",
             },
             *self.history[-12:],
         ]
@@ -448,7 +461,7 @@ class Brain:
                         pending = pending[m.end() :]
         except Exception as exc:
             log.warning("Brain request failed: %s", exc)
-            full = full or "Sorry sir, I can't reach my brain right now."
+            full = full or "죄송해요 주인님, 지금은 두뇌에 연결이 안 돼요."
             pending = pending or full
         if gen == self.mouth.gen:
             self.mouth.say(_persona(pending))
@@ -498,7 +511,10 @@ def list_mics() -> list[str]:
 
 # "Learn my voice" opens the voice setup in the window (recording there, never by ear:
 # by ear it learned Ultron's own prompts). The server answers it and "forget my voice".
-_LEARN = re.compile(r"\b(learn|train on|record|set up|remember) my voice\b", re.I)
+_LEARN = re.compile(
+    r"\b(learn|train on|record|set up|remember) my voice\b|내\s*목소리(를)?\s*(배워|학습|등록|기억)",
+    re.I,
+)
 
 
 class Ears:
@@ -509,23 +525,37 @@ class Ears:
     def _models(self):
         from faster_whisper import WhisperModel
 
-        # No ready-made offline "Ultron" detector exists, so a tiny Whisper model checks the
-        # first moment of every burst of speech (~0.3 s on an idle CPU), then base.en hears the rest.
-        wake = WhisperModel("tiny.en", device="cpu", compute_type="int8", cpu_threads=2)
+        # openWakeWord's "hey jarvis" fires in ~80 ms (see _jarvis_score). Korean "자비스" sounds
+        # different, so a tiny multilingual Whisper also checks each burst of speech (~0.3 s).
+        # "small" hears Korean well; set ULTRON_DESKTOP_STT=base for speed on a slow CPU.
+        wake = WhisperModel("tiny", device="cpu", compute_type="int8", cpu_threads=2)
         stt = WhisperModel(
-            os.environ.get("ULTRON_DESKTOP_STT", "base.en"),
-            device="cpu",
+            os.environ.get("ULTRON_DESKTOP_STT", "small"),
+            device=os.environ.get("ULTRON_DESKTOP_STT_DEVICE", "cpu"),
             compute_type="int8",
         )
         return wake, stt
 
     @staticmethod
+    def _jarvis_model():
+        """openWakeWord's ready-made "hey jarvis" detector, or None if it can't load."""
+        try:
+            import openwakeword
+            from openwakeword.model import Model
+
+            openwakeword.utils.download_models(["hey_jarvis_v0.1"])  # first run only
+            return Model(wakeword_models=["hey_jarvis"], inference_framework="onnx")
+        except Exception:
+            log.warning("openWakeWord 'hey jarvis' unavailable; using Whisper only", exc_info=True)
+            return None
+
+    @staticmethod
     def is_wake(wake, audio: np.ndarray) -> bool:
         segs, _ = wake.transcribe(
             audio,
-            language="en",
+            language="ko",
             beam_size=1,
-            hotwords="Ultron",
+            hotwords="자비스",
             without_timestamps=True,
         )
         heard = " ".join(seg.text for seg in segs)
@@ -537,6 +567,7 @@ class Ears:
         import sounddevice as sd
 
         wake, stt = self._models()
+        oww = self._jarvis_model()
         log.info("Ears ready")
         voice_id.ensure_model()  # first start: fetch it now, for the voice setup
         while True:
@@ -556,7 +587,7 @@ class Ears:
                         if dev is not None
                         else "default mic",
                     )
-                    self._loop(stream, wake, stt)
+                    self._loop(stream, wake, stt, oww)
             except Exception:
                 log.warning("Microphone error; retrying in 5 s", exc_info=True)
                 self.app.set_state("error")
@@ -570,7 +601,7 @@ class Ears:
                 except Exception:
                     log.warning("Audio reset failed", exc_info=True)
 
-    def _loop(self, stream, wake, stt) -> None:
+    def _loop(self, stream, wake, stt, oww=None) -> None:
         s = self.app.s
         mouth = self.app.mouth
         noise = 300.0
@@ -581,6 +612,14 @@ class Ears:
             chunk = stream.read(CHUNK)[0][:, 0]
             if not s["listening"] or self.app.hud_listening:
                 self.app.set_state("paused")
+                continue
+            # Fast path: "hey jarvis" is spotted on every 80 ms frame, no Whisper needed.
+            if oww is not None and max(oww.predict(chunk).values()) >= s["wake_threshold"]:
+                oww.reset()
+                mouth.stop()
+                self.app.set_state("hearing")
+                self._hear(stream, stt, [*pre, chunk], noise, wake_word=True)
+                pre.clear()
                 continue
             level = float(np.sqrt(np.mean(chunk.astype(np.float32) ** 2)))
             follow = (
@@ -645,7 +684,7 @@ class Ears:
             if not voiced and time.time() - start > 5:
                 self.app.set_state("idle")
                 if wake_word:
-                    self.app.mouth.say("Yes, sir?")
+                    self.app.mouth.say("네, 주인님?")
                     self.app.conversing = True
                 return
         audio = np.concatenate(frames).astype(np.float32) / 32768.0
@@ -654,7 +693,7 @@ class Ears:
         # ("bug boundary"). For more accuracy set ULTRON_DESKTOP_STT=small (about 4x slower on CPU).
         segs, _ = stt.transcribe(
             audio,
-            language="en",
+            language="ko",
             beam_size=5,
             vad_filter=True,
             initial_prompt=_STT_HINTS,
@@ -664,7 +703,7 @@ class Ears:
         log.info("Heard: %s", text[:200])
         if not text or _HALLUCINATION.match(text):
             if wake_word:
-                self.app.mouth.say("Yes, sir?")
+                self.app.mouth.say("네, 주인님?")
                 self.app.conversing = True
             return
         if not voice_id.is_owner(audio):
@@ -832,7 +871,7 @@ class Widget:
 
         threading.Thread(target=render, daemon=True, name="ultron-orb").start()
         self.menu = tk.Menu(self.win, tearoff=0)
-        self.menu.add_command(label="Open Ultron", command=open_hud)
+        self.menu.add_command(label="자비스 열기", command=open_hud)
         self.menu.add_command(label="Hide this widget", command=app.toggle_widget)
         for ev, fn in (
             ("<ButtonPress-1>", self._down),
@@ -908,14 +947,14 @@ class UltronApp:
         "starting": (110, 110, 110),
     }
     TIPS = {
-        "idle": 'Ultron: say "Ultron"',
-        "follow": "Ultron: listening for your follow-up",
-        "hearing": "Ultron: hearing you",
-        "thinking": "Ultron: thinking",
-        "speaking": "Ultron: speaking",
-        "paused": "Ultron: microphone off",
-        "error": "Ultron: microphone problem (see desktop.log)",
-        "starting": "Ultron: starting up",
+        "idle": '자비스: "자비스"라고 불러 주세요',
+        "follow": "자비스: 이어서 말씀하세요",
+        "hearing": "자비스: 듣는 중",
+        "thinking": "자비스: 생각하는 중",
+        "speaking": "자비스: 말하는 중",
+        "paused": "자비스: 마이크 꺼짐",
+        "error": "자비스: 마이크 문제 (desktop.log 확인)",
+        "starting": "자비스: 시작하는 중",
     }
 
     def __init__(self):
@@ -960,7 +999,7 @@ class UltronApp:
                     ):  # don't read out stale reminders
                         self.mouth.say(_persona(ev["text"]))
                         if self.icon is not None:
-                            self.icon.notify(ev["text"][:250], "Ultron")
+                            self.icon.notify(ev["text"][:250], "자비스")
             except Exception:
                 pass
             time.sleep(4)
@@ -996,14 +1035,14 @@ class UltronApp:
             for n in list_mics()
         ]
         return pystray.Menu(
-            Item("Open Ultron", lambda *_: open_hud(), default=True),
+            Item("자비스 열기", lambda *_: open_hud(), default=True),
             Item(
                 "Floating widget",
                 lambda *_: self.toggle_widget(),
                 checked=lambda _i: self.s.get("widget", True),
             ),
             Item(
-                'Listening ("Ultron")',
+                '듣기 ("자비스")',
                 self._toggle("listening"),
                 checked=lambda _i: self.s["listening"],
             ),
@@ -1019,7 +1058,7 @@ class UltronApp:
                 checked=lambda _i: autostart_on(),
             ),
             pystray.Menu.SEPARATOR,
-            Item("Quit Ultron", self.quit),
+            Item("자비스 종료", self.quit),
         )
 
     def toggle_widget(self) -> None:
@@ -1039,7 +1078,7 @@ class UltronApp:
         self.set_state("idle")
         threading.Thread(target=self._events, daemon=True, name="ultron-events").start()
         threading.Thread(target=self.ears.run, daemon=True, name="ultron-ears").start()
-        self.mouth.say("Ultron online.")
+        self.mouth.say("자비스, 준비됐습니다.")
 
     def run(self) -> None:
         import pystray
@@ -1047,7 +1086,7 @@ class UltronApp:
         self.icon = pystray.Icon(
             "ultron",
             self._image(self.COLORS["starting"]),
-            "Ultron: starting up",
+            "자비스: 시작하는 중",
             self.menu(),
         )
         threading.Thread(target=self._boot, daemon=True, name="ultron-boot").start()
@@ -1113,19 +1152,16 @@ def main() -> None:
 
 if __name__ == "__main__":
     if "--check" in sys.argv:  # quick self-check, no mic or tray
-        assert (
-            _WAKE_PREFIX.sub("", "Hey Ultron, what's the time?").strip()
-            == "what's the time?"
-        )
-        assert (
-            _WAKE_PREFIX.match(" He Ultron")
-            and _WAKE_PREFIX.match("Altron.")
-            and not _WAKE_PREFIX.match("Ultraviolet light")
-        )
-        assert _HALLUCINATION.match("Thank you.") and not _HALLUCINATION.match(
-            "thank you for the help"
-        )
-        assert _STOP.match("stop") and not _STOP.match("stop the music")
+        assert _WAKE_PREFIX.sub("", "Hey Jarvis, what's the time?").strip() == "what's the time?"
+        assert _WAKE_PREFIX.sub("", "자비스, 지금 몇 시야?").strip() == "지금 몇 시야?"
+        assert _WAKE_PREFIX.sub("", "자비스야 볼륨 올려").strip() == "볼륨 올려"
+        assert _WAKE_ANY.search("음 짜비스 날씨 알려줘") and not _WAKE_ANY.search("자비로운 날씨")
+        assert _HALLUCINATION.match("Thank you.") and _HALLUCINATION.match("시청해주셔서 감사합니다.")
+        assert not _HALLUCINATION.match("thank you for the help")
+        assert _STOP.match("stop") and _STOP.match("그만해") and _STOP.match("잠깐만요")
+        assert not _STOP.match("stop the music") and not _STOP.match("그만 듣고 싶은 노래 틀어줘")
+        assert is_echo("오늘 날씨는 맑습니다", ["오늘 날씨는 맑습니다 주인님."])
+        assert _LEARN.search("내 목소리 학습해줘")
         print("mic:", pick_mic(""), list_mics())
         print("desktop checks ok")
     else:
