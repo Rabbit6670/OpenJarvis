@@ -872,7 +872,7 @@ class Widget:
         threading.Thread(target=render, daemon=True, name="ultron-orb").start()
         self.menu = tk.Menu(self.win, tearoff=0)
         self.menu.add_command(label="자비스 열기", command=open_hud)
-        self.menu.add_command(label="Hide this widget", command=app.toggle_widget)
+        self.menu.add_command(label="이 구슬 숨기기", command=app.toggle_widget)
         for ev, fn in (
             ("<ButtonPress-1>", self._down),
             ("<B1-Motion>", self._drag),
@@ -1037,7 +1037,7 @@ class UltronApp:
         return pystray.Menu(
             Item("자비스 열기", lambda *_: open_hud(), default=True),
             Item(
-                "Floating widget",
+                "떠 있는 구슬",
                 lambda *_: self.toggle_widget(),
                 checked=lambda _i: self.s.get("widget", True),
             ),
@@ -1047,13 +1047,13 @@ class UltronApp:
                 checked=lambda _i: self.s["listening"],
             ),
             Item(
-                "Private voice (offline, robotic)",
+                "비공개 목소리 (오프라인, 기계음)",
                 self._toggle("private_voice"),
                 checked=lambda _i: self.s["private_voice"],
             ),
-            Item("Microphone", pystray.Menu(*mics)),
+            Item("마이크", pystray.Menu(*mics)),
             Item(
-                "Start with Windows",
+                "Windows 시작 시 자동 실행",
                 lambda *_: set_autostart(not autostart_on()),
                 checked=lambda _i: autostart_on(),
             ),

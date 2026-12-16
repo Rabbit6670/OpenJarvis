@@ -494,7 +494,7 @@ export function UltronPage() {
       // Only the owner's voice gets answered (a no-op until a voice is learned).
       const to = ring.pos - ring.rate * (settingsRef.current.pauseMs / 1000 - 0.3);
       void isOwnerVoice(ring, from, to).then((ok) =>
-        ok ? heardRef.current(said) : setLog((l) => [...l, { role: 'system', text: `Ignored “${said}” (not your voice).` }]),
+        ok ? heardRef.current(said) : setLog((l) => [...l, { role: 'system', text: `무시함 “${said}” (주인님 목소리가 아님).` }]),
       );
     };
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -530,7 +530,7 @@ export function UltronPage() {
     r.onerror = (e: any) => {
       console.warn('[ultron] speech recognition error:', e.error, e.message);
       if (!['no-speech', 'aborted'].includes(e.error)) {
-        setLog((l) => [...l, { role: 'system', text: `Speech recognition: ${e.error}${e.message ? ` (${e.message})` : ''}` }]);
+        setLog((l) => [...l, { role: 'system', text: `음성 인식: ${e.error}${e.message ? ` (${e.message})` : ''}` }]);
       }
       if (e.error === 'network' && ++netErrRef.current < 3) {
         retryMs = 1000; // internet blip: retry the browser recognizer first
@@ -538,7 +538,7 @@ export function UltronPage() {
       }
       if (['not-allowed', 'service-not-allowed', 'network', 'language-not-supported'].includes(e.error)) {
         failed = true;
-        setLog((l) => [...l, { role: 'system', text: `Browser speech recognition unavailable (${e.error}); using local Whisper.` }]);
+        setLog((l) => [...l, { role: 'system', text: `브라우저 음성 인식을 쓸 수 없어요 (${e.error}). 내 PC의 Whisper로 바꿀게요.` }]);
         setSettings((s) => ({ ...s, ears: 'whisper' }));
         settingsRef.current = { ...settingsRef.current, ears: 'whisper' };
       }
@@ -766,13 +766,13 @@ export function UltronPage() {
           if (runId !== runIdRef.current) return;
           if (full) break; // never splice a reply from two models
           // Insert the notice above the (still empty) reply line that deltas fill.
-          const note: Line = { role: 'system', text: `Cloud unavailable, using local model (${(e as Error).message}).` };
+          const note: Line = { role: 'system', text: `클라우드에 연결이 안 돼서 내 PC 모델을 써요 (${(e as Error).message}).` };
           setLog((l) => [...l.slice(0, -1), note, l[l.length - 1]]);
         }
       }
       if (!full && runId === runIdRef.current) {
         orbBeat('errorAt');
-        setLog((l) => [...l.slice(0, -1), { role: 'system', text: 'No model answered. Check OmniRoute and Ollama.' }]);
+        setLog((l) => [...l.slice(0, -1), { role: 'system', text: '답한 모델이 없어요. OpenRouter 키나 인터넷 연결을 확인해 주세요.' }]);
       }
       speak(pending);
       await playing;
@@ -856,11 +856,11 @@ export function UltronPage() {
       // "stop" / "wait" just silences Ultron (already done above); no reply.
       if (STOP_WORDS.test(said)) return resume();
       const ignore = (why: string) => {
-        if (said) setLog((l) => [...l, { role: 'system', text: `Ignored “${said}” (${why}).` }]);
+        if (said) setLog((l) => [...l, { role: 'system', text: `무시함 “${said}” (${why}).` }]);
         resume();
       };
       // Whisper hallucinates short filler on near-silence; ignore it.
-      if (said.length < 2 || /^(thank you\.?|you\.?|bye\.?|\.+|감사합니다\.?|시청해\s*주셔서 감사합니다\.?)$/i.test(said)) return ignore('sounded like noise');
+      if (said.length < 2 || /^(thank you\.?|you\.?|bye\.?|\.+|감사합니다\.?|시청해\s*주셔서 감사합니다\.?)$/i.test(said)) return ignore('잡음 같아요');
       if (settingsRef.current.wakeWord) {
         // shortcut: fuzzy list of how speech-to-text spells "자비스"; JS \b ignores Hangul, so none here.
         const WAKE = /(자비스|쟈비스|짜비스|차비스|자빗스|jarvis|jervis)/i;
@@ -891,7 +891,7 @@ export function UltronPage() {
       await handleHeard(text || '');
     } catch (e) {
       orbBeat('errorAt');
-      say({ role: 'system', text: `Didn't catch that: ${(e as Error).message}` });
+      say({ role: 'system', text: `잘 못 알아들었어요: ${(e as Error).message}` });
       resume();
     }
   }, [go, handleHeard, orbBeat, resume, say, stopRecorder]);
@@ -937,7 +937,7 @@ export function UltronPage() {
       if (phaseRef.current === 'idle') resume();
     } catch (e) {
       orbBeat('errorAt');
-      say({ role: 'system', text: `Microphone unavailable: ${(e as Error).message}` });
+      say({ role: 'system', text: `마이크를 쓸 수 없어요: ${(e as Error).message}` });
     }
   }, [orbBeat, resume, say]);
 
@@ -1137,22 +1137,22 @@ export function UltronPage() {
   const accent = ACCENTS[settings.accent].c;
   const listening = !!streamRef.current && phase !== 'idle';
   const statusText = {
-    idle: 'Standby',
+    idle: '대기 중',
     listening:
       settings.wakeWord && now.getTime() >= awakeUntil
         ? '“자비스”를 기다리는 중'
         : settings.wakeWord
-          ? `Listening · follow-up ${Math.max(0, Math.ceil((awakeUntil - now.getTime()) / 1000))}s`
-          : 'Listening',
-    thinking: 'Processing',
-    speaking: 'Speaking',
+          ? `듣는 중 · 이어 말하기 ${Math.max(0, Math.ceil((awakeUntil - now.getTime()) / 1000))}초`
+          : '듣는 중',
+    thinking: '생각하는 중',
+    speaking: '말하는 중',
   }[phase];
 
   return (
     <div className={`jv jv-${phase} jv-look-${look}`} style={{ '--acc': accent } as React.CSSProperties}>
       {look === 'humanoid' && (
         <div className="jv-humanoid" aria-hidden>
-          <iframe ref={humanoidRef} src={`${humanoidOrigin}/sentinel/index.html`} title="Jarvis humanoid" tabIndex={-1}
+          <iframe ref={humanoidRef} src={`${humanoidOrigin}/sentinel/index.html`} title="자비스 휴머노이드" tabIndex={-1}
             // its own opaque origin: code it loads from the CDN can never call Ultron's API
             sandbox="allow-scripts" />
         </div>
@@ -1169,20 +1169,20 @@ export function UltronPage() {
       <header className="jv-top">
         <div>
           <div className="jv-brand">U·L·T·R·O·N</div>
-          <div className="jv-sub">Neural interface · online</div>
+          <div className="jv-sub">신경망 인터페이스 · 온라인</div>
           <a className="jv-credit" href={`https://${REPO}`} target="_blank" rel="noopener noreferrer">
             Open Ultron · {REPO}
           </a>
         </div>
         <div className="jv-top-right">
-          <div className="jv-clock" aria-label="Current time">
+          <div className="jv-clock" aria-label="현재 시각">
             <span>{now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
-            <small>{now.toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' })}</small>
+            <small>{now.toLocaleDateString('ko-KR', { weekday: 'short', day: 'numeric', month: 'short' })}</small>
           </div>
-          <button className="jv-icon" onClick={openActions} aria-label="Activity log" title="자비스가 한 일">
+          <button className="jv-icon" onClick={openActions} aria-label="활동 기록" title="자비스가 한 일">
             <History size={18} />
           </button>
-          <button className="jv-icon" onClick={() => setShowSettings(true)} aria-label="Settings">
+          <button className="jv-icon" onClick={() => setShowSettings(true)} aria-label="설정" title="설정">
             <Settings2 size={18} />
           </button>
           <button
@@ -1191,7 +1191,7 @@ export function UltronPage() {
               shutdown();
               navigate('/');
             }}
-            aria-label="Exit voice mode (Esc)"
+            aria-label="음성 모드 나가기 (Esc)"
           >
             <X size={18} />
           </button>
@@ -1199,23 +1199,23 @@ export function UltronPage() {
       </header>
 
       <main className="jv-stage">
-        <aside className={`jv-panel jv-log ${folded.log ? 'jv-folded' : ''}`} aria-label="Transcript">
+        <aside className={`jv-panel jv-log ${folded.log ? 'jv-folded' : ''}`} aria-label="대화 기록">
           <button className="jv-fold" onClick={() => fold('log')} aria-expanded={!folded.log}>
-            <h2>Transcript</h2><span aria-hidden>{folded.log ? '▸' : '▾'}</span>
+            <h2>대화 기록</h2><span aria-hidden>{folded.log ? '▸' : '▾'}</span>
           </button>
           <div ref={logRef} className="jv-log-body" aria-live="polite" hidden={folded.log}>
-            {!log.some((l) => l.role !== 'system') && <p className="jv-hint">Press Space or tap the core, then speak. You can also type below.</p>}
+            {!log.some((l) => l.role !== 'system') && <p className="jv-hint">스페이스바를 누르거나 가운데 구슬을 누르고 말하세요. 아래에 글로 입력해도 돼요.</p>}
             {log.map((l, i) => l.role !== 'system' && (
               <p key={i} className={`jv-line jv-${l.role}`}>
                 <b>{l.role === 'user' ? '나' : l.role === 'ultron' ? '자비스' : '시스템'}</b>
-                {l.text || <span className="jv-dots" aria-label="thinking">···</span>}
+                {l.text || <span className="jv-dots" aria-label="생각하는 중">···</span>}
               </p>
             ))}
           </div>
         </aside>
 
         <div className="jv-core-wrap">
-          <button className="jv-core" onClick={onCore} aria-label={phase === 'idle' ? 'Start listening' : phase === 'listening' ? 'Stop listening' : 'Interrupt'}>
+          <button className="jv-core" onClick={onCore} aria-label={phase === 'idle' ? '듣기 시작' : phase === 'listening' ? '듣기 멈춤' : '말 끊기'}>
             <svg viewBox="0 0 400 400" className="jv-rings" aria-hidden>
               <g className="r1"><circle cx="200" cy="200" r="192" strokeWidth="9" strokeDasharray="1.4 5.3" opacity=".55" /></g>
               <g className="r1"><circle cx="200" cy="200" r="192" strokeWidth="16" strokeDasharray="2.5 98" /></g>
@@ -1236,18 +1236,18 @@ export function UltronPage() {
           <p className="jv-live" aria-live="polite">{heardLive && `“${heardLive}”`}</p>
         </div>
 
-        <aside className={`jv-panel jv-sys ${folded.sys ? 'jv-folded' : ''}`} aria-label="System status">
+        <aside className={`jv-panel jv-sys ${folded.sys ? 'jv-folded' : ''}`} aria-label="시스템 상태">
           <button className="jv-fold" onClick={() => fold('sys')} aria-expanded={!folded.sys}>
-            <h2>System</h2><span aria-hidden>{folded.sys ? '▸' : '▾'}</span>
+            <h2>시스템</h2><span aria-hidden>{folded.sys ? '▸' : '▾'}</span>
           </button>
           <div hidden={folded.sys}>
           <dl>
-            <dt>Brain</dt>
-            <dd>{settings.model === 'ultron-free' ? 'Cloud · auto-fallback' : 'Local only'}</dd>
-            <dt>Ears</dt>
-            <dd>{settings.ears === 'browser' ? `Browser · ${settings.lang}` : 'Whisper · local'}</dd>
-            <dt>Voice</dt>
-            <dd>{settings.engine === 'ultron' ? 'Jarvis · InJoon' : settings.engine === 'browser' ? pickBrowserVoice(settings.browserVoice)?.name.replace(/^Microsoft /, '') || 'Browser' : `Kokoro · ${settings.kokoroVoice}`}</dd>
+            <dt>두뇌</dt>
+            <dd>{settings.model === 'ultron-free' ? '클라우드 · 자동 예비' : '내 PC만'}</dd>
+            <dt>귀</dt>
+            <dd>{settings.ears === 'browser' ? `브라우저 · ${settings.lang}` : 'Whisper · 내 PC'}</dd>
+            <dt>목소리</dt>
+            <dd>{settings.engine === 'ultron' ? '자비스 · 인준' : settings.engine === 'browser' ? pickBrowserVoice(settings.browserVoice)?.name.replace(/^Microsoft /, '') || '브라우저' : `Kokoro · ${settings.kokoroVoice}`}</dd>
           </dl>
           {bounty.active && (
             <>
@@ -1258,7 +1258,7 @@ export function UltronPage() {
                   .map((s) => (
                     <span key={s} className={`jv-sev jv-sev-${s}`}>{bounty.counts![s]} {s}</span>
                   ))}
-                {!bounty.findings?.length && <span className="jv-hint">No findings yet</span>}
+                {!bounty.findings?.length && <span className="jv-hint">아직 발견한 것 없음</span>}
               </div>
               <ul className="jv-finds">
                 {(bounty.findings ?? []).slice(0, 8).map((f, i) => (
@@ -1276,34 +1276,34 @@ export function UltronPage() {
       </main>
 
       <form className="jv-bar" onSubmit={sendTyped}>
-        <button type="button" className={`jv-mic ${listening ? 'on' : ''}`} onClick={onCore} aria-label={listening ? 'Stop listening' : 'Start listening'}>
+        <button type="button" className={`jv-mic ${listening ? 'on' : ''}`} onClick={onCore} aria-label={listening ? '듣기 멈춤' : '듣기 시작'}>
           {phase === 'speaking' || phase === 'thinking' ? <Square size={18} /> : listening ? <Mic size={20} /> : <MicOff size={20} />}
         </button>
         <label className="sr-only" htmlFor="jv-input">자비스에게 메시지</label>
-        <input id="jv-input" value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="Type a command…" autoComplete="off" />
-        <button type="submit" className="jv-icon" aria-label="Send" disabled={!draft.trim()}>
+        <input id="jv-input" value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="명령을 입력하세요…" autoComplete="off" />
+        <button type="submit" className="jv-icon" aria-label="보내기" disabled={!draft.trim()}>
           <Send size={18} />
         </button>
       </form>
 
       {actions && (
         <div className="jv-scrim" onClick={() => setActions(null)}>
-          <aside className="jv-drawer jv-actions" role="dialog" aria-label="Activity log" onClick={(e) => e.stopPropagation()}>
+          <aside className="jv-drawer jv-actions" role="dialog" aria-label="활동 기록" onClick={(e) => e.stopPropagation()}>
             <div className="jv-drawer-head">
-              <h2>Activity</h2>
-              <button className="jv-icon" onClick={() => setActions(null)} aria-label="Close activity log">
+              <h2>활동 기록</h2>
+              <button className="jv-icon" onClick={() => setActions(null)} aria-label="활동 기록 닫기">
                 <X size={18} />
               </button>
             </div>
             <p className="jv-hint">자비스가 쓴 모든 도구, 최신순. 비밀번호와 코드는 가려져요.</p>
-            {actions.length === 0 && <p className="jv-hint">Nothing yet.</p>}
+            {actions.length === 0 && <p className="jv-hint">아직 없어요.</p>}
             <ol>
               {actions.map((a, i) => (
                 <li key={i}>
                   <div>
                     <b>{a.tool}</b>
                     <time>
-                      {new Date(a.ts * 1000).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })} · {a.channel}
+                      {new Date(a.ts * 1000).toLocaleString('ko-KR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })} · {a.channel}
                     </time>
                   </div>
                   {a.args !== '{}' && <code>{a.args}</code>}
@@ -1320,14 +1320,14 @@ export function UltronPage() {
         <div className="jv-scrim" onClick={() => setShowSettings(false)}>
           <aside className="jv-drawer" role="dialog" aria-label="자비스 설정" onClick={(e) => e.stopPropagation()}>
             <div className="jv-drawer-head">
-              <h2>Settings</h2>
-              <button className="jv-icon" onClick={() => setShowSettings(false)} aria-label="Close settings">
+              <h2>설정</h2>
+              <button className="jv-icon" onClick={() => setShowSettings(false)} aria-label="설정 닫기">
                 <X size={18} />
               </button>
             </div>
 
             <fieldset>
-              <legend>Theme</legend>
+              <legend>색상</legend>
               <div className="jv-swatches">
                 {(Object.keys(ACCENTS) as Accent[]).map((k) => (
                   <button
@@ -1343,64 +1343,64 @@ export function UltronPage() {
             </fieldset>
 
             <label>
-              Look
+              모습
               <select value={look} onChange={(e) => setLook(e.target.value as Look)}>
-                <option value="orb">Orb</option>
-                <option value="humanoid">Humanoid (Sentinel hologram, full screen)</option>
+                <option value="orb">구슬</option>
+                <option value="humanoid">휴머노이드 (센티널 홀로그램, 전체 화면)</option>
               </select>
             </label>
 
             <label>
-              Core
+              구슬 스타일
               <select value={settings.orb} onChange={(e) => update({ orb: e.target.value as Settings['orb'] })}>
-                <option value="neural">Neural orb (red dust cloud, reacts to every state)</option>
-                <option value="classic">Classic web (lighter, no WebGL)</option>
+                <option value="neural">뉴럴 구슬 (먼지 구름, 상태마다 반응)</option>
+                <option value="classic">클래식 거미줄 (가벼움, WebGL 없음)</option>
               </select>
             </label>
 
             <label>
-              Brain
+              두뇌
               <select value={settings.model} onChange={(e) => update({ model: e.target.value as Settings['model'] })}>
-                <option value="ultron-free">Cloud first (fast, free, auto-fallback)</option>
-                <option value="qwen3.5:2b">Local only (private, slower)</option>
+                <option value="ultron-free">클라우드 우선 (빠름, 실패하면 자동 예비)</option>
+                <option value="qwen3.5:2b">내 PC만 (비공개, 느림)</option>
               </select>
             </label>
 
             <label>
-              Speech recognition
+              음성 인식
               <select value={settings.ears} onChange={(e) => update({ ears: e.target.value as Settings['ears'] })}>
-                <option value="browser">Instant (browser, live captions; audio goes to Microsoft/Google)</option>
-                <option value="whisper">Private (local Whisper, ~2–4 s slower)</option>
+                <option value="browser">즉시 (브라우저, 실시간 자막; 소리가 Microsoft/Google로 감)</option>
+                <option value="whisper">비공개 (내 PC의 Whisper, 2~4초 느림)</option>
               </select>
             </label>
 
             <label>
-              Language you speak
+              말하는 언어
               <select value={settings.lang} onChange={(e) => update({ lang: e.target.value as Settings['lang'] })}>
                 <option value="ko-KR">한국어 (자비스가 한국어로 답해요)</option>
-                <option value="en-IN">English (India)</option>
-                <option value="en-GB">English (UK)</option>
-                <option value="en-US">English (US)</option>
-                <option value="hi-IN">Hindi (replies in Hindi)</option>
+                <option value="en-IN">영어 (인도)</option>
+                <option value="en-GB">영어 (영국)</option>
+                <option value="en-US">영어 (미국)</option>
+                <option value="hi-IN">힌디어 (힌디어로 답함)</option>
               </select>
             </label>
 
             <label>
-              Voice engine
+              목소리 엔진
               <select value={settings.engine} onChange={(e) => update({ engine: e.target.value as Settings['engine'] })}>
                 <option value="ultron">자비스 (Edge 인준 목소리)</option>
-                <option value="browser">Instant (browser neural voices)</option>
-                <option value="kokoro">Kokoro (local, ~3 s per sentence)</option>
+                <option value="browser">즉시 (브라우저 목소리)</option>
+                <option value="kokoro">Kokoro (내 PC, 문장당 약 3초)</option>
               </select>
             </label>
 
             {settings.engine === 'browser' ? (
               <label>
-                Voice
+                목소리
                 <select value={settings.browserVoice} onChange={(e) => update({ browserVoice: e.target.value })}>
-                  <option value="">Auto (best British voice)</option>
+                  <option value="">자동</option>
                   {voices
-                    .filter((v) => /^en/i.test(v.lang))
+                    .filter((v) => /^(en|ko)/i.test(v.lang))
                     .map((v) => (
                       <option key={v.name} value={v.name}>
                         {v.name.replace(/^Microsoft /, '')} · {v.lang}
@@ -1410,7 +1410,7 @@ export function UltronPage() {
               </label>
             ) : (
               <label>
-                Voice
+                목소리
                 <select value={settings.kokoroVoice} onChange={(e) => update({ kokoroVoice: e.target.value })}>
                   {KOKORO_VOICES.map(([id, name]) => (
                     <option key={id} value={id}>
@@ -1422,15 +1422,15 @@ export function UltronPage() {
             )}
 
             <label>
-              Speaking speed <output>{settings.rate.toFixed(2)}×</output>
+              말 빠르기 <output>{settings.rate.toFixed(2)}×</output>
               <input type="range" min="0.7" max="1.5" step="0.05" value={settings.rate} onChange={(e) => update({ rate: Number(e.target.value) })} />
             </label>
 
             <label>
-              Replies
+              답변 길이
               <select value={settings.replyStyle} onChange={(e) => update({ replyStyle: e.target.value as Settings['replyStyle'] })}>
-                <option value="short">Short and snappy</option>
-                <option value="detailed">Detailed</option>
+                <option value="short">짧고 간결하게</option>
+                <option value="detailed">자세하게</option>
               </select>
             </label>
 
@@ -1440,12 +1440,12 @@ export function UltronPage() {
             </label>
 
             <label>
-              Created by (stays on this PC)
-              <input value={settings.creator} onChange={(e) => update({ creator: e.target.value })} placeholder="Your name" />
+              만든 사람 (이 PC에만 저장)
+              <input value={settings.creator} onChange={(e) => update({ creator: e.target.value })} placeholder="이름" />
             </label>
 
             <label>
-              자비스가 답하기 전 기다림 <output>{(settings.pauseMs / 1000).toFixed(1)} s</output>
+              자비스가 답하기 전 기다림 <output>{(settings.pauseMs / 1000).toFixed(1)}초</output>
               <input type="range" min="800" max="3000" step="100" value={settings.pauseMs} onChange={(e) => update({ pauseMs: Number(e.target.value) })} />
             </label>
 
@@ -1455,7 +1455,7 @@ export function UltronPage() {
             </label>
 
             <label>
-              Mic sensitivity <output>{['Noisy room', 'Low', 'Normal', 'High', 'Quiet room'][settings.sensitivity - 1]}</output>
+              마이크 감도 <output>{['시끄러운 방', '낮음', '보통', '높음', '조용한 방'][settings.sensitivity - 1]}</output>
               <input type="range" min="1" max="5" step="1" value={settings.sensitivity} onChange={(e) => update({ sensitivity: Number(e.target.value) })} />
             </label>
 
@@ -1465,9 +1465,9 @@ export function UltronPage() {
             </label>
 
             <fieldset>
-              <legend>Your voice</legend>
+              <legend>내 목소리</legend>
               <button className="jv-reset" onClick={() => (setShowSettings(false), setTour(VOICE))}>
-                Record my voice
+                내 목소리 녹음
               </button>
               <button
                 className="jv-reset"
@@ -1478,14 +1478,14 @@ export function UltronPage() {
                     .then(() => (setShowSettings(false), setTour(VOICE)));
                 }}
               >
-                Reset my voice and start fresh
+                내 목소리 지우고 새로 녹음
               </button>
             </fieldset>
             <button className="jv-reset" onClick={() => (setShowSettings(false), setTour(0))}>
-              Replay the setup tour
+              처음 안내 다시 보기
             </button>
             <button className="jv-reset" onClick={() => update(DEFAULTS)}>
-              Reset to defaults
+              기본값으로 되돌리기
             </button>
           </aside>
         </div>
