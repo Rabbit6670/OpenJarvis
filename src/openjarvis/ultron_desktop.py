@@ -60,7 +60,7 @@ _DEFAULTS = {
     "voice": "",  # "" = Jarvis voice (ko-KR-InJoonNeural)
     "wake_threshold": 0.5,
     "follow_up_s": 8,
-    "pause_s": 1.1,
+    "pause_s": 0.8,  # silence that ends a request; raise it if you get cut off mid-sentence
 }
 # Whisper's usual inventions on near-silence (Korean ones come from YouTube subtitles).
 _HALLUCINATION = re.compile(
@@ -517,6 +517,24 @@ _LEARN = re.compile(
 )
 
 
+def _add_cuda_dlls() -> None:
+    """Windows: let CTranslate2 find cuBLAS/cuDNN from the nvidia-*-cu12 pip packages."""
+    if not hasattr(os, "add_dll_directory"):
+        return
+    import importlib.util
+
+    for pkg in ("nvidia.cublas", "nvidia.cudnn", "nvidia.cuda_runtime"):
+        try:
+            spec = importlib.util.find_spec(pkg)
+        except ModuleNotFoundError:
+            spec = None
+        for root in (spec.submodule_search_locations or []) if spec else []:
+            dll_dir = Path(root) / "bin"
+            if dll_dir.is_dir():
+                os.add_dll_directory(str(dll_dir))
+                os.environ["PATH"] = str(dll_dir) + os.pathsep + os.environ["PATH"]
+
+
 class Ears:
     def __init__(self, app: UltronApp):
         self.app = app
@@ -528,10 +546,26 @@ class Ears:
         # openWakeWord's "hey jarvis" fires in ~80 ms (see _jarvis_score). Korean "자비스" sounds
         # different, so a tiny multilingual Whisper also checks each burst of speech (~0.3 s).
         # "small" hears Korean well; set ULTRON_DESKTOP_STT=base for speed on a slow CPU.
+        # ULTRON_DESKTOP_STT_DEVICE=cuda puts both models on an NVIDIA card (then a big model
+        # such as large-v3-turbo is faster than "small" on the CPU). Falls back to the CPU.
+        device = os.environ.get("ULTRON_DESKTOP_STT_DEVICE", "cpu")
+        if device == "cuda":
+            _add_cuda_dlls()
+            try:
+                wake = WhisperModel("tiny", device="cuda", compute_type="float16")
+                stt = WhisperModel(
+                    os.environ.get("ULTRON_DESKTOP_STT", "large-v3-turbo"),
+                    device="cuda",
+                    compute_type="float16",
+                )
+                log.info("Speech recognition on the GPU")
+                return wake, stt
+            except Exception:
+                log.warning("GPU speech recognition failed; using the CPU", exc_info=True)
         wake = WhisperModel("tiny", device="cpu", compute_type="int8", cpu_threads=2)
         stt = WhisperModel(
             os.environ.get("ULTRON_DESKTOP_STT", "small"),
-            device=os.environ.get("ULTRON_DESKTOP_STT_DEVICE", "cpu"),
+            device="cpu",
             compute_type="int8",
         )
         return wake, stt
