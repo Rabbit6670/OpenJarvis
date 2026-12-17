@@ -79,7 +79,10 @@ _WAKE_PREFIX = re.compile(
     r"^\W*(hey|hi|ok(ay)?|헤이|야|저기)?\W*" + _WAKE_NAME + r"(야|아)?(?!\w)\W*", re.I
 )
 _WAKE_ANY = re.compile(_WAKE_NAME, re.I)  # detection: the name anywhere in the burst
-_STT_HINTS = "프라이데이, 텔레그램, 지메일, 캘린더, 알림, 유튜브, 크롬, 볼륨, 밝기, 화면."
+_STT_HINTS = (
+    "프라이데이, 텔레그램, 지메일, 캘린더, 알림, 유튜브, 유튜브 뮤직, 크롬, 볼륨, 밝기, 화면, "
+    "아이온2, 인벤, 네이버, 롤토체스, 클로드."
+)
 _VIRTUAL = re.compile(
     r"virtual|oculus|vad|stereo mix|sound mapper|hands-free|cable|voicemeeter", re.I
 )

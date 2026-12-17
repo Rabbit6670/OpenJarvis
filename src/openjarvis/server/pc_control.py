@@ -286,6 +286,11 @@ def run(name: str, args: dict[str, Any], said: str) -> Any:
             return "Nothing to open."
         looks_url = "." in raw.split()[0] and " " not in raw
         if not looks_url:
+            if re.search(r"열어|켜|들어가|접속|띄워|\bopen\b|\bgo to\b", said, re.I) and not re.search(
+                r"검색|찾아|search", said, re.I
+            ):  # "open X" by name: DuckDuckGo's !ducky jumps straight to the top result
+                webbrowser.open(f"https://duckduckgo.com/?q=!ducky+{quote_plus(raw)}")
+                return f"Opened the top result for {raw}."
             webbrowser.open(f"https://www.google.com/search?q={quote_plus(raw)}")
             return f"Searching Google for {raw}."
         url = raw if raw.startswith(("http://", "https://")) else f"https://{raw}"

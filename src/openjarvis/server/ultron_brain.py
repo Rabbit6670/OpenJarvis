@@ -1465,6 +1465,8 @@ def ultron_live_setup(request: Request) -> dict[str, Any]:
         "Google Search only looks things up; it opens nothing. To open a site, find its address if "
         "needed, then you must call open_website with that address (open_app for an app). "
         "Only say something is opened or done after a tool result says so. "
+        "'열어/켜' with a site or game name means a website, not a file. Words the user often says: "
+        "아이온2 (game Aion2, not 아이언), 인벤 (Inven, inven.co.kr; 아이온2 인벤 = aion2.inven.co.kr). "
         "When the user reveals something lasting about themselves, call learn_about_user quietly, "
         "and use what you know about them naturally. Hand long research or long writing to ask_claude."
     )
