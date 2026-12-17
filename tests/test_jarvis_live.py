@@ -184,6 +184,8 @@ def test_google_search_replaces_local_web_search(monkeypatch):
         jarvis_live.httpx, "get", lambda url, timeout: pytypes.SimpleNamespace(json=lambda: {"system": "s", "tools": tools})
     )
     brain = jarvis_live.LiveBrain(FakeMouth(), lambda: "http://x", "system")
+    assert not brain.google_search  # off unless GEMINI_GOOGLE_SEARCH=1
+    brain.google_search = True
     cfg = brain._config()
     assert [d.name for d in cfg.tools[0].function_declarations] == ["lock_pc"]
     assert cfg.tools[1].google_search is not None

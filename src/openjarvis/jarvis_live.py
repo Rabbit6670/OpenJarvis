@@ -100,7 +100,8 @@ class LiveBrain:
         self.text = ""
         self.said = ""
         self._lock: asyncio.Lock | None = None
-        self.google_search = os.environ.get("GEMINI_GOOGLE_SEARCH", "1").strip() != "0"
+        # Off by default: the free Gemini tier has no Google Search quota on Live (1011 on connect)
+        self.google_search = os.environ.get("GEMINI_GOOGLE_SEARCH", "0").strip() == "1"
         self.t_sent = 0.0  # when the last request went out, for the first-audio log
         self.loop = asyncio.new_event_loop()
         threading.Thread(target=self.loop.run_forever, daemon=True, name="jarvis-live").start()
@@ -252,7 +253,7 @@ class LiveBrain:
                 log.warning("Live attempt %d failed: %s", attempt, exc)
                 await self._close()
                 self.handle = None  # an expired resumption handle fails every reconnect; start fresh
-                if self.google_search and "search" in str(exc).lower():
+                if self.google_search and any(w in str(exc).lower() for w in ("search", "quota")):
                     self.google_search = False  # this model refuses the search tool: use ours
                     log.warning("Gemini Google Search refused; using the local web_search tool")
         return False
