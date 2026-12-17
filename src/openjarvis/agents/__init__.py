@@ -20,6 +20,11 @@ except ImportError:
     pass
 
 try:
+    import openjarvis.agents.ultron  # noqa: F401
+except ImportError:
+    pass
+
+try:
     import openjarvis.agents.orchestrator  # noqa: F401
 except ImportError:
     pass

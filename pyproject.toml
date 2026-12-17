@@ -182,7 +182,32 @@ channel-gmail = [
     "google-auth-oauthlib>=1.0",
     "google-auth-httplib2>=0.2",
 ]
-browser = ["playwright>=1.40"]
+browser = [
+    "playwright>=1.40",
+    # Windows UI Automation: lets Jarvis find and really click buttons in any
+    # desktop app (and the browser's own prompts), not just inside web pages.
+    "uiautomation>=2.0.20; sys_platform == 'win32'",
+]
+# Friday desktop voice assistant (ported from Open Ultron): tray icon, floating orb,
+# "프라이데이" wake word, Gemini Live voice, calendar feed, screen reading.
+# Install with: uv sync --extra desktop --extra speech --extra browser --extra jarvis-desktop
+jarvis-desktop = [
+    "pystray>=0.19",
+    "pillow>=10.0",
+    "edge-tts>=7.0",
+    "scipy>=1.11",
+    "icalendar>=6.0",
+    "recurring-ical-events>=3.0",
+    "comtypes>=1.4; sys_platform == 'win32'",
+    # Gemini Live realtime voice (set GEMINI_API_KEY)
+    "google-genai>=1.50",
+]
+# NVIDIA GPU speech recognition for jarvis-desktop (set ULTRON_DESKTOP_STT_DEVICE=cuda).
+jarvis-gpu = [
+    # 12.9.3.13 ships no Windows wheel; 12.9.2.10 does.
+    "nvidia-cublas-cu12==12.9.2.10; sys_platform == 'win32' or sys_platform == 'linux'",
+    "nvidia-cudnn-cu12>=9,<10; sys_platform == 'win32' or sys_platform == 'linux'",
+]
 media = ["openai>=1.30"]
 mining-pearl-vllm = ["docker>=7.0", "httpx>=0.27"]
 pdf = ["pdfplumber>=0.10"]

@@ -17,6 +17,7 @@ import { OptInModal } from './components/OptInModal';
 import { UpdateChecker } from './components/Desktop/UpdateChecker';
 import { track, hashId } from './lib/analytics';
 import { offerAnalyticsChoice } from './lib/analytics-invitation';
+import { UltronPage } from './pages/UltronPage';
 
 export default function App() {
   const [setupDone, setSetupDone] = useState(!isTauri());
@@ -201,6 +202,8 @@ export default function App() {
           <Route path="agents" element={<AgentsPage />} />
           <Route path="logs" element={<LogsPage />} />
         </Route>
+        {/* Full-screen, outside the sidebar layout. */}
+        <Route path="ultron" element={<UltronPage />} />
       </Routes>
       <Toaster position="bottom-right" />
       {commandPaletteOpen && <CommandPalette />}

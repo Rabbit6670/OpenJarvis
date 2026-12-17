@@ -77,6 +77,13 @@ export default defineConfig({
       },
       '/health': apiTarget,
       '/api': apiTarget,
+      // Voice mode talks to the local OmniRoute gateway directly: ~0.3s to
+      // first token vs ~4.6s through the agent server's tool-laden prompt.
+      '/omni': {
+        target: process.env.OMNIROUTE_URL || 'http://127.0.0.1:20128',
+        changeOrigin: true,
+        rewrite: (p) => p.replace(/^\/omni/, ''),
+      },
     },
   },
 });

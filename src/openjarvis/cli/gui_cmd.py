@@ -477,7 +477,9 @@ def gui(frontend_port: int, api_port: int, no_server: bool, no_browser: bool) ->
             "Download the OpenJarvis desktop app or run this command "
             "from a source checkout."
         )
-    npm = shutil.which("npm") or shutil.which("npm.cmd")
+    # On Windows, Python 3.12+ which("npm") can return the extensionless
+    # POSIX shell script, which CreateProcess can't run (WinError 193).
+    npm = (os.name == "nt" and shutil.which("npm.cmd")) or shutil.which("npm")
     if npm is None:
         raise click.ClickException(
             "Node.js/npm is required for graphical mode. Install Node.js 22 or newer."
@@ -564,7 +566,12 @@ def gui(frontend_port: int, api_port: int, no_server: bool, no_browser: bool) ->
                     handlers[signum] = previous
         owner.register()
         if not _wait_for_port(
-            process, "127.0.0.1", frontend_port, on_poll=owner.refresh
+            # Cold vite at login (next to OmniRoute + server start) can need >20 s.
+            process,
+            "127.0.0.1",
+            frontend_port,
+            on_poll=owner.refresh,
+            timeout=90,
         ):
             raise click.ClickException(
                 "The graphical frontend did not start on the requested port."
