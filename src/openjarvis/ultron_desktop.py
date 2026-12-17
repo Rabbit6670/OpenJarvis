@@ -327,6 +327,7 @@ class Mouth:
         threading.Thread(target=self._loop, daemon=True, name="ultron-mouth").start()
 
     def say(self, text: str) -> None:
+        text = re.sub(r"[*_#`~]+", "", text)  # markdown would be read out as 별표
         if re.search(r"\w", text):  # any letter, Korean included
             self.q.put((self.gen, text))
 
