@@ -288,6 +288,7 @@ class LiveBrain:
         out = []
         for fc in tool_call.function_calls or []:
             body: dict[str, Any] = {"name": fc.name, "args": dict(fc.args or {}), "said": self.said}
+            t0 = time.monotonic()
             try:
                 r = await asyncio.to_thread(
                     httpx.post, f"{self.api()}/v1/ultron/live/tool", json=body, timeout=120
@@ -297,7 +298,7 @@ class LiveBrain:
                 d = {"result": f"Tool failed: {exc}"}
             if d.get("say"):  # private local answer: spoken here, never sent to Gemini
                 self.mouth.say(d["say"])
-            log.info("Live tool %s", fc.name)
+            log.info("Live tool %s took %.2fs", fc.name, time.monotonic() - t0)
             out.append(
                 types.FunctionResponse(id=fc.id, name=fc.name, response={"result": d.get("result", "")})
             )
