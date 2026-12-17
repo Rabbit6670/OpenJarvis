@@ -1462,6 +1462,9 @@ def ultron_live_setup(request: Request) -> dict[str, Any]:
         f"'구글 {model} 모델로 동작해요.' Never call it a custom or proprietary model. "
         "Before anything that takes a moment (Google Search, weather, email, calendar, ask_claude), "
         "first say two or three words like '찾아볼게요.' and then do it. "
+        "Google Search only looks things up; it opens nothing. To open a site, find its address if "
+        "needed, then you must call open_website with that address (open_app for an app). "
+        "Only say something is opened or done after a tool result says so. "
         "When the user reveals something lasting about themselves, call learn_about_user quietly, "
         "and use what you know about them naturally. Hand long research or long writing to ask_claude."
     )

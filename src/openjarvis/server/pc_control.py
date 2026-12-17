@@ -12,6 +12,7 @@ browser to leak data to an attacker's URL.
 from __future__ import annotations
 
 import os
+import re
 import shutil
 import time
 import webbrowser
@@ -259,7 +260,7 @@ _KO_SITES = dict(
         "유튜브:youtube 뮤직:music 네이버:naver 구글:google 지메일:gmail 넷플릭스:netflix "
         "깃허브:github 다음:daum 쿠팡:coupang 인스타그램:instagram 인스타:instagram "
         "카카오:kakao 트위치:twitch 치지직:chzzk 나무위키:namu 스포티파이:spotify "
-        "챗지피티:chatgpt 클로드:claude 멜론:melon"
+        "챗지피티:chatgpt 클로드:claude 멜론:melon 인벤:inven 아이온:aion"
     ).split()
 )
 
@@ -300,7 +301,12 @@ def run(name: str, args: dict[str, Any], said: str) -> Any:
         own = labels[-2] if len(labels) > 1 else base
         if len(labels) > 2 and own in ("co", "or", "go", "ac", "ne"):
             own = labels[-3]
-        if own in heard or base in heard:
+        parts = urlparse(url)
+        # A bare homepage carries no data to leak, so a spoken "open ..." is enough
+        # even when the user said the site's name in a way we can't match (아이온2 인벤).
+        homepage = parts.path in ("", "/") and not parts.query and not parts.fragment
+        asked_open = re.search(r"열어|켜|들어가|접속|띄워|\bopen\b|\bgo to\b", said, re.I)
+        if own in heard or base in heard or (homepage and asked_open):
             webbrowser.open(url)
             return f"Opened {host}."
         # Not named by the user: could be injected (data exfiltration via URL).
