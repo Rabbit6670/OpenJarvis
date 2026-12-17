@@ -224,6 +224,7 @@ class LiveBrain:
             except Exception as exc:
                 log.warning("Live attempt %d failed: %s", attempt, exc)
                 await self._close()
+                self.handle = None  # an expired resumption handle fails every reconnect; start fresh
         return False
 
     async def _receive(self, session) -> None:
