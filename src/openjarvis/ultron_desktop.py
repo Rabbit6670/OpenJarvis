@@ -1028,7 +1028,7 @@ class UltronApp:
                     if (
                         time.time() - ev.get("ts", 0) < 600
                     ):  # don't read out stale reminders
-                        self.mouth.say(_persona(ev["text"]))
+                        self.speak(_persona(ev["text"]))  # Live voice, so Friday keeps one voice
                         if self.icon is not None:
                             self.icon.notify(ev["text"][:250], "프라이데이")
             except Exception:

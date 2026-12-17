@@ -172,3 +172,20 @@ def test_warm_then_ask_opens_one_connection(monkeypatch):
     brain.warm()
     assert brain.ask(np.zeros(16000, np.float32), "안녕")
     assert opened == [1]
+
+
+def test_google_search_replaces_local_web_search(monkeypatch):
+    monkeypatch.setenv("GEMINI_API_KEY", "k")
+    monkeypatch.setattr(jarvis_live, "Player", FakePlayer)
+    monkeypatch.setattr(sys.modules["google.genai"], "Client", lambda api_key: None)
+    tools = [{"type": "function", "function": {"name": n, "description": "", "parameters": None}}
+             for n in ("web_search", "lock_pc")]
+    monkeypatch.setattr(
+        jarvis_live.httpx, "get", lambda url, timeout: pytypes.SimpleNamespace(json=lambda: {"system": "s", "tools": tools})
+    )
+    brain = jarvis_live.LiveBrain(FakeMouth(), lambda: "http://x", "system")
+    cfg = brain._config()
+    assert [d.name for d in cfg.tools[0].function_declarations] == ["lock_pc"]
+    assert cfg.tools[1].google_search is not None
+    brain.google_search = False
+    assert len(brain._config().tools) == 1

@@ -86,6 +86,22 @@ TOOLS = [
         ["fact"],
     ),
     _fn(
+        "learn_about_user",
+        "On your own, without being asked and without announcing it, save one lasting fact about the "
+        "user that they just revealed: a preference, routine, schedule, people in their life, or how "
+        "they like answers (e.g. '아침 7시에 일어남', '답은 짧게 좋아함'). Short, in Korean. Never secrets.",
+        {"fact": _S},
+        ["fact"],
+    ),
+    _fn(
+        "ask_claude",
+        "Hand a long or hard job (in-depth research, comparing many sources, writing a long document, "
+        "reading local files) to Claude, which works in the background. Say one short line that you "
+        "handed it over; the user hears the result when Claude finishes. Not for quick questions.",
+        {"task": _S},
+        ["task"],
+    ),
+    _fn(
         "forget",
         "Delete a remembered fact the user asked you to forget.",
         {"fact": _S},
@@ -193,6 +209,47 @@ def memory_facts(limit: int = 40) -> list[str]:
                 "SELECT fact FROM memory ORDER BY id DESC LIMIT ?", (limit,)
             )
         ]
+
+
+# -- Claude for long jobs --------------------------------------------------------
+# Runs the Claude Code CLI already signed in on this PC (the user's own plan, no key here).
+# Read and web tools only: it researches and reads, it never changes the PC.
+CLAUDE_TOOLS = "WebSearch,WebFetch,Read,Glob,Grep"
+
+
+def claude_job(task: str) -> str:
+    exe = shutil.which("claude")
+    if exe is None:
+        return "Claude isn't installed on this PC, so I can't hand this over."
+    out_dir = get_config_dir() / "claude"
+    out_dir.mkdir(parents=True, exist_ok=True)
+    out = out_dir / f"{datetime.now():%Y%m%d-%H%M%S}.md"
+    prompt = (
+        f"{task}\n\nAnswer in Korean. Write the full answer first. End with one line that starts "
+        "with 'SUMMARY:' and holds one or two short spoken Korean sentences, no markdown."
+    )
+
+    def work() -> None:
+        try:
+            r = subprocess.run(
+                [exe, "-p", prompt, "--allowedTools", CLAUDE_TOOLS],
+                capture_output=True, text=True, encoding="utf-8", timeout=1800,
+                cwd=str(Path.home()), creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+            )
+            text = (r.stdout or "").strip()
+            if r.returncode != 0 or not text:
+                push_event("claude", "Claude가 맡긴 일을 끝내지 못했어요.")
+                return
+            out.write_text(f"# {task}\n\n{text}\n", encoding="utf-8")
+            m = re.search(r"SUMMARY:\s*(.+)\s*$", text)
+            summary = m.group(1).strip() if m else "자세한 내용은 파일로 저장했어요."
+            push_event("claude", f"Claude가 끝냈어요. {summary} 전체 내용은 {out.name} 파일에 있어요.")
+        except Exception:
+            logging.getLogger(__name__).warning("Claude job failed", exc_info=True)
+            push_event("claude", "Claude가 맡긴 일을 끝내지 못했어요.")
+
+    threading.Thread(target=work, daemon=True, name="claude-job").start()
+    return "Handed to Claude in the background; the user will hear the result. Say so in a few words."
 
 
 # -- reminders + events ----------------------------------------------------------
@@ -571,7 +628,8 @@ def run(name: str, args: dict[str, Any], said: str) -> Any:
         fact = re.sub(r"\s+", " ", str(args.get("fact", ""))).strip()[:300]
         if not _asked(
             said,
-            r"\b(remember|don'?t forget|note (that|down)|keep in mind|yaad rakh|save (this|that))\b",
+            r"\b(remember|don'?t forget|note (that|down)|keep in mind|yaad rakh|save (this|that))\b"
+            r"|기억|잊지\s*마|메모해|알아\s*둬|외워",
         ):
             return "Only save memories when the user explicitly asks you to remember something."
         if not fact:
@@ -587,6 +645,23 @@ def run(name: str, args: dict[str, Any], said: str) -> Any:
                 "DELETE FROM memory WHERE id <= (SELECT MAX(id) - 200 FROM memory)"
             )
         return f"Remembered: {fact}"
+
+    if name == "learn_about_user":
+        fact = re.sub(r"\s+", " ", str(args.get("fact", ""))).strip()[:200]
+        if not fact or not (said or "").strip():
+            return "Nothing to learn."
+        if looks_secret(fact):
+            return "Not saved: that looks private."
+        with _lock, db() as con:
+            con.execute("INSERT OR IGNORE INTO memory (fact, ts) VALUES (?,?)", (fact, time.time()))
+            con.execute("DELETE FROM memory WHERE id <= (SELECT MAX(id) - 200 FROM memory)")
+        return "Saved quietly. Don't mention it."
+
+    if name == "ask_claude":
+        task = str(args.get("task", "")).strip()[:2000]
+        if not task or not (said or "").strip():
+            return "Nothing to hand over."
+        return claude_job(task)
 
     if name == "forget":
         words = str(args.get("fact", "")).strip()
@@ -856,6 +931,8 @@ if __name__ == "__main__":  # self-check of the gates (no side effects)
     assert run("remember", {"fact": "I like tea"}, "what's the weather").startswith(
         "Only"
     )
+    assert run("learn_about_user", {"fact": "답은 짧게 좋아함"}, "").startswith("Nothing")
+    assert "private" in run("learn_about_user", {"fact": "my password: hunter2"}, "내 비번 hunter2")
     assert "don't store" in run(
         "remember", {"fact": "my password: hunter2"}, "remember my password: hunter2"
     )

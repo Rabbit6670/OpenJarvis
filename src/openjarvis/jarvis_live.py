@@ -100,6 +100,7 @@ class LiveBrain:
         self.text = ""
         self.said = ""
         self._lock: asyncio.Lock | None = None
+        self.google_search = os.environ.get("GEMINI_GOOGLE_SEARCH", "1").strip() != "0"
         self.t_sent = 0.0  # when the last request went out, for the first-audio log
         self.loop = asyncio.new_event_loop()
         threading.Thread(target=self.loop.run_forever, daemon=True, name="jarvis-live").start()
@@ -150,7 +151,12 @@ class LiveBrain:
                 or {"type": "object", "properties": {}},
             )
             for t in setup["tools"]
+            # Gemini's own Google Search answers in-model, no round trip to this PC
+            if not (self.google_search and t["function"]["name"] == "web_search")
         ]
+        tools = [types.Tool(function_declarations=decls)]
+        if self.google_search:
+            tools.append(types.Tool(google_search=types.GoogleSearch()))
         return types.LiveConnectConfig(
             response_modalities=["AUDIO"],
             system_instruction=(
@@ -162,7 +168,7 @@ class LiveBrain:
                     prebuilt_voice_config=types.PrebuiltVoiceConfig(voice_name=self.voice)
                 )
             ),
-            tools=[types.Tool(function_declarations=decls)],
+            tools=tools,
             output_audio_transcription=types.AudioTranscriptionConfig(),
             # We detect the end of speech ourselves and send the request as one turn.
             realtime_input_config=types.RealtimeInputConfig(
@@ -246,6 +252,9 @@ class LiveBrain:
                 log.warning("Live attempt %d failed: %s", attempt, exc)
                 await self._close()
                 self.handle = None  # an expired resumption handle fails every reconnect; start fresh
+                if self.google_search and "search" in str(exc).lower():
+                    self.google_search = False  # this model refuses the search tool: use ours
+                    log.warning("Gemini Google Search refused; using the local web_search tool")
         return False
 
     async def _receive(self, session) -> None:

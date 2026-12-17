@@ -1459,7 +1459,11 @@ def ultron_live_setup(request: Request) -> dict[str, Any]:
     who = (
         f" Fact about yourself, not a secret: your voice and brain run on Google's {model} model "
         f"through the Gemini API. When asked which model or AI you are, answer plainly, e.g. "
-        f"'구글 {model} 모델로 동작해요.' Never call it a custom or proprietary model."
+        f"'구글 {model} 모델로 동작해요.' Never call it a custom or proprietary model. "
+        "Before anything that takes a moment (Google Search, weather, email, calendar, ask_claude), "
+        "first say two or three words like '찾아볼게요.' and then do it. "
+        "When the user reveals something lasting about themselves, call learn_about_user quietly, "
+        "and use what you know about them naturally. Hand long research or long writing to ask_claude."
     )
     return {"system": _guard_prompt() + who + memory, "tools": _tools()}
 
