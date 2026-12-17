@@ -149,7 +149,14 @@ def test_warm_then_ask_opens_one_connection(monkeypatch):
     monkeypatch.setenv("GEMINI_API_KEY", "k")
     monkeypatch.setattr(jarvis_live, "Player", FakePlayer)
     session = FakeSession()
-    session.turns = [[msg(data=b"\x01\x00"), msg(server_content=types.LiveServerContent(turn_complete=True))]]
+    session.turns = []  # the answer arrives only after the request is sent, as with Gemini
+    reply = [msg(data=b"\x01\x00"), msg(server_content=types.LiveServerContent(turn_complete=True))]
+
+    async def send_realtime_input(**kw):
+        if "activity_end" in kw:
+            session.turns.append(reply)
+
+    session.send_realtime_input = send_realtime_input
     opened = []
 
     def connect(model, config):
