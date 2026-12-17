@@ -575,7 +575,11 @@ def _run_tool_raw(conv: str, name: str, args: dict[str, Any], said: str = "") ->
                     "action": result["action"],
                     "args": result["args"],
                 }
-                return "Prepared but NOT done yet; the user must confirm."
+                # Live models tend to claim it is done: spell out what to say instead.
+                return (
+                    "Prepared but NOT done yet. Do not say it is done. Ask the user, "
+                    f"in their language, and wait for yes: {result['confirm']}"
+                )
             return result if isinstance(result, str) else json.dumps(result)
         if name == "app_usage":
             from openjarvis.server import app_tracker

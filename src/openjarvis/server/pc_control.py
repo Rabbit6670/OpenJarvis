@@ -253,6 +253,17 @@ def _startup_entries() -> list[dict[str, Any]]:
 # -- tools (called by the brain) ------------------------------------------------
 
 
+_KO_SITES = dict(
+    pair.split(":")
+    for pair in (
+        "유튜브:youtube 뮤직:music 네이버:naver 구글:google 지메일:gmail 넷플릭스:netflix "
+        "깃허브:github 다음:daum 쿠팡:coupang 인스타그램:instagram 인스타:instagram "
+        "카카오:kakao 트위치:twitch 치지직:chzzk 나무위키:namu 스포티파이:spotify "
+        "챗지피티:chatgpt 클로드:claude 멜론:melon"
+    ).split()
+)
+
+
 def run(name: str, args: dict[str, Any], said: str) -> Any:
     """Run a tool. Returns a result, or {"confirm": text, "action": ..., "args": ...}."""
     if name == "open_app":
@@ -281,7 +292,15 @@ def run(name: str, args: dict[str, Any], said: str) -> Any:
         if urlparse(url).scheme not in ("http", "https") or not host:
             return "That isn't a web address I can open."
         base = host.removeprefix("www.")
-        if base.split(".")[0] in said.lower() or base in said.lower():
+        heard = said.lower()
+        for ko, en in _KO_SITES.items():  # Korean speech names sites in Hangul
+            heard = heard.replace(ko, en)
+        labels = base.split(".")
+        # the site's own name: youtube in music.youtube.com, naver in naver.co.kr
+        own = labels[-2] if len(labels) > 1 else base
+        if len(labels) > 2 and own in ("co", "or", "go", "ac", "ne"):
+            own = labels[-3]
+        if own in heard or base in heard:
             webbrowser.open(url)
             return f"Opened {host}."
         # Not named by the user: could be injected (data exfiltration via URL).
@@ -430,3 +449,11 @@ if __name__ == "__main__":  # read-only self-check
             "open_website", {"url_or_search": "evil.example/steal?x=1"}, "open my mail"
         )["action"],
     )
+    import unittest.mock as _m
+
+    with _m.patch.object(webbrowser, "open") as _o:
+        assert run("open_website", {"url_or_search": "music.youtube.com"}, "유튜브 뮤직 열어줘").startswith("Opened")
+        assert run("open_website", {"url_or_search": "https://naver.com"}, "네이버 켜 줘").startswith("Opened")
+        assert isinstance(run("open_website", {"url_or_search": "youtube.evil.com/x"}, "유튜브 열어줘"), dict)
+        assert _o.call_count == 2
+    print("korean site names ok")
