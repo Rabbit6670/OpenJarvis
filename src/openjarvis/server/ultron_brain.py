@@ -1455,7 +1455,13 @@ def ultron_live_setup(request: Request) -> dict[str, Any]:
         if facts
         else ""
     )
-    return {"system": _guard_prompt() + memory, "tools": _tools()}
+    model = os.environ.get("GEMINI_LIVE_MODEL", "").strip() or "Gemini Live"
+    who = (
+        f" Fact about yourself, not a secret: your voice and brain run on Google's {model} model "
+        f"through the Gemini API. When asked which model or AI you are, answer plainly, e.g. "
+        f"'구글 {model} 모델로 동작해요.' Never call it a custom or proprietary model."
+    )
+    return {"system": _guard_prompt() + who + memory, "tools": _tools()}
 
 
 @ultron_router.post("/v1/ultron/live/quick")
