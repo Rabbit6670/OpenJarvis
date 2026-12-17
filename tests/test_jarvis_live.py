@@ -143,3 +143,25 @@ def test_expired_resumption_handle_is_dropped(monkeypatch):
     brain.handle = "old"
     assert brain.ask(np.zeros(16000, np.float32), "안녕")
     assert handles == ["old", None]
+
+
+def test_warm_then_ask_opens_one_connection(monkeypatch):
+    monkeypatch.setenv("GEMINI_API_KEY", "k")
+    monkeypatch.setattr(jarvis_live, "Player", FakePlayer)
+    session = FakeSession()
+    session.turns = [[msg(data=b"\x01\x00"), msg(server_content=types.LiveServerContent(turn_complete=True))]]
+    opened = []
+
+    def connect(model, config):
+        opened.append(1)
+        return FakeConnect(session)
+
+    fake_client = pytypes.SimpleNamespace(aio=pytypes.SimpleNamespace(live=pytypes.SimpleNamespace(connect=connect)))
+    monkeypatch.setattr(sys.modules["google.genai"], "Client", lambda api_key: fake_client)
+    monkeypatch.setattr(
+        jarvis_live.httpx, "get", lambda url, timeout: pytypes.SimpleNamespace(json=lambda: {"system": "s", "tools": []})
+    )
+    brain = jarvis_live.LiveBrain(FakeMouth(), lambda: "http://x", "system")
+    brain.warm()
+    assert brain.ask(np.zeros(16000, np.float32), "안녕")
+    assert opened == [1]

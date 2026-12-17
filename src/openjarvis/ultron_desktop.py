@@ -684,6 +684,8 @@ class Ears:
                 pre.clear()
                 if self.is_wake(wake, audio) and voice_id.is_owner(audio):
                     mouth.stop()
+                    if self.app.live is not None:
+                        self.app.live.warm()  # connect while the user is still talking
                     self.app.set_state("hearing")
                     self._hear(stream, stt, frames, noise, wake_word=True)
             else:

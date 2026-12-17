@@ -99,10 +99,24 @@ class LiveBrain:
         self.done: asyncio.Event | None = None
         self.text = ""
         self.said = ""
+        self._lock: asyncio.Lock | None = None
+        self.t_sent = 0.0  # when the last request went out, for the first-audio log
         self.loop = asyncio.new_event_loop()
         threading.Thread(target=self.loop.run_forever, daemon=True, name="jarvis-live").start()
 
     # -- public, called from the ears thread --------------------------------------
+
+    def warm(self) -> None:
+        """Open the connection now (Gemini drops idle ones), without waiting for it."""
+        asyncio.run_coroutine_threadsafe(self._warm(), self.loop)
+
+    async def _warm(self) -> None:
+        try:
+            await self._ensure()
+        except Exception as exc:
+            log.warning("Live warm-up failed: %s", exc)
+            await self._close()
+            self.handle = None
 
     def ask(self, audio: np.ndarray, said: str) -> bool:
         """Send one spoken request; returns when Gemini has finished answering.
@@ -161,6 +175,12 @@ class LiveBrain:
         )
 
     async def _ensure(self) -> None:
+        if self._lock is None:
+            self._lock = asyncio.Lock()
+        async with self._lock:  # a warm-up and a request must not open two connections
+            await self._connect()
+
+    async def _connect(self) -> None:
         if self.session is not None:
             return
         config = await asyncio.to_thread(self._config)
@@ -215,6 +235,7 @@ class LiveBrain:
                 s = self.session
                 self.done, self.text, self.said = asyncio.Event(), "", said
                 await send(s)
+                self.t_sent = time.monotonic()
                 await asyncio.wait_for(self.done.wait(), 120)
                 if self.session is s:
                     return True
@@ -232,6 +253,9 @@ class LiveBrain:
             while session is self.session:
                 async for r in session.receive():  # one turn per pass
                     if r.data:
+                        if self.t_sent:
+                            log.info("Live first audio %.2fs after the request", time.monotonic() - self.t_sent)
+                            self.t_sent = 0.0
                         self.player.add(r.data)
                     sc = r.server_content
                     if sc is not None:
